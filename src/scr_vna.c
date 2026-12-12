@@ -14,7 +14,21 @@ static const char *fmt_names[FMT_COUNT] = {"LogMag", "Phase", "SWR", "Smith", "R
 static const char *fmt_units[FMT_COUNT] = {"dB", CH_DEG, "", "", CH_OHM, CH_OHM};
 
 /* ---------------- values ---------------- */
-static cf_t sample(const trace_t *t, int i) { return t->ch == CH_S21 ? s21[i] : s11[i]; }
+/* a point as shown: optionally smoothed over 3, 5 or 9 neighbours */
+static cf_t sample(const trace_t *t, int i) {
+  const cf_t *d = t->ch == CH_S21 ? s21 : s11;
+  int w = (cfg.filt >> 4) & 3;
+  if (!w) return d[i];
+  int h = w == 1 ? 1 : w == 2 ? 2 : 4, n = vna_valid_points(t->ch), a = i - h, b = i + h;
+  if (a < 0) a = 0;
+  if (b > n - 1) b = n - 1;
+  if (b < a) return d[i];
+  float re = 0, im = 0;
+  for (int k = a; k <= b; k++) { re += d[k].re; im += d[k].im; }
+  float q = 1.0f / (float)(b - a + 1);
+  cf_t r = {re * q, im * q};
+  return r;
+}
 static float tval(const trace_t *t, int i, int second) {
   cf_t z = sample(t, i);
   switch (t->fmt) {
@@ -470,9 +484,14 @@ static void a_sc_dn(int i)  { (void)i; trace_t *t = &cfg.tr[cfg.active]; t->auto
 static void a_ref_up(int i) { (void)i; trace_t *t = &cfg.tr[cfg.active]; t->autoscale = 0; t->ref += t->scale; redraw_all(); }
 static void a_ref_dn(int i) { (void)i; trace_t *t = &cfg.tr[cfg.active]; t->autoscale = 0; t->ref -= t->scale; redraw_all(); }
 static void a_sc_def(int i) { (void)i; trace_t *t = &cfg.tr[cfg.active]; t->autoscale = 0; scale_defaults(t); t->autoscale = 0; redraw_all(); }
-static const menu_t m_scale = {"SCALE", 6, {
+static const char *v_smooth(void) { static const char *n[4] = {"off", "3 points", "5 points", "9 points"}; return n[(cfg.filt >> 4) & 3]; }
+static void a_smooth(int i) { (void)i; cfg.filt = (uint8_t)((cfg.filt & 0x0F) | ((((cfg.filt >> 4) + 1) & 3) << 4)); need_plot = need_side = 1; }
+static const char *v_avg(void) { static const char *n[4] = {"off", "2 sweeps", "4 sweeps", "8 sweeps"}; return n[cfg.filt & 3]; }
+static void a_avg(int i) { (void)i; cfg.filt = (uint8_t)((cfg.filt & 0xF0) | ((cfg.filt + 1) & 3)); need_side = 1; }
+static const menu_t m_scale = {"SCALE", 7, {
   {"AUTO SCALE", v_auto, a_auto, 0}, {"SCALE +", v_scale, a_sc_up, 0}, {"SCALE " "-", v_scale, a_sc_dn, 0},
-  {"REF UP", 0, a_ref_up, 0}, {"REF DOWN", 0, a_ref_dn, 0}, {"DEFAULT", 0, a_sc_def, 0}}};
+  {"REF UP", 0, a_ref_up, 0}, {"REF DOWN", 0, a_ref_dn, 0}, {"DEFAULT", 0, a_sc_def, 0},
+  {"SMOOTH", v_smooth, a_smooth, 0}}};
 
 /* marker menu */
 /* marker menu: tap a marker to select it, tap the selected one to switch it on or off */
@@ -559,10 +578,10 @@ static const char *v_start(void) { fmt_freq(sv[0], cfg.start, 3); return sv[0]; 
 static const char *v_stop(void) { fmt_freq(sv[1], cfg.stop, 3); return sv[1]; }
 static const char *v_center(void) { fmt_freq(sv[2], cfg.start + (cfg.stop - cfg.start) / 2, 3); return sv[2]; }
 static const char *v_span(void) { fmt_freq(sv[3], cfg.stop - cfg.start, 3); return sv[3]; }
-static const menu_t m_stim = {"STIMULUS", 7, {
+static const menu_t m_stim = {"STIMULUS", 8, {
   {"START", v_start, a_start, 0}, {"STOP", v_stop, a_stop, 0}, {"CENTER", v_center, a_center, 0},
   {"SPAN", v_span, a_span, 0}, {"POINTS", v_points, a_points, 0}, {"SPEED", v_speed, a_speed, 0},
-  {"ZOOM AT MARKER", v_zoom, a_mk_zoom, 0}}};
+  {"ZOOM AT MARKER", v_zoom, a_mk_zoom, 0}, {"AVERAGE", v_avg, a_avg, 0}}};
 
 void scr_vna_enter(void) { menu_set(&m_main); }
 

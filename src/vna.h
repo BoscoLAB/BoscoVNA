@@ -39,7 +39,7 @@ typedef struct {
   uint8_t cable_type, cable_len, tdr_view;
   float vf;                       /* velocity factor of the cable */
   uint32_t sa_start, sa_stop;
-  uint8_t sa_rbw, sa_hold, usb_on, spare;
+  uint8_t sa_rbw, sa_hold, usb_on, filt;   /* filt: bits 0-1 sweep average 1/2/4/8, bits 4-5 smoothing off/3/5/9 */
   float sa_ref, sa_ofs;           /* top of the screen in dB, level offset in dB */
   uint32_t crc;
 } config_t;

@@ -202,8 +202,11 @@ int vna_step(void) {
   rf_measure(&r, nsamples(samples[cfg.speed < 3 ? cfg.speed : 1], vna_freq(sweep_pos)));
   uint32_t f = vna_freq(sweep_pos);
   int done = 0;
-  if (pass == 0) s11[sweep_pos] = corr11(f, r.s);
-  else s21[sweep_pos] = corr21(f, r.s, s11[sweep_pos]);
+  /* averaging over sweeps (exponential), only once a full sweep with these settings exists */
+  int av = 1 << (cfg.filt & 3);
+  float k = (av > 1 && sweep_seq) ? 1.0f / av : 1.0f;
+  if (pass == 0) { cf_t c = corr11(f, r.s); s11[sweep_pos] = cx(s11[sweep_pos].re + (c.re - s11[sweep_pos].re) * k, s11[sweep_pos].im + (c.im - s11[sweep_pos].im) * k); }
+  else { cf_t c = corr21(f, r.s, s11[sweep_pos]); s21[sweep_pos] = cx(s21[sweep_pos].re + (c.re - s21[sweep_pos].re) * k, s21[sweep_pos].im + (c.im - s21[sweep_pos].im) * k); }
   if (++sweep_pos < cfg.points) return 0;
   if (pass == 0 && vna_needs_s21()) { pass = 1; sweep_pos = 0; return 0; }
   (void)done;
@@ -263,7 +266,7 @@ int cal_measure(int step, void (*progress)(int i, int n)) {
     uint32_t f = cal.start + (uint32_t)(((uint64_t)(cal.stop - cal.start) * (uint32_t)i) / (uint32_t)(cal.points - 1));
     rf_set_freq(f);
     rf_result_t r;
-    if (!rf_measure(&r, nsamples(n, f))) ok = 0;
+    if (!rf_measure(&r, f > 280000000u ? 4 * n : n)) ok = 0;   /* calibration: four times as long on harmonics */
     switch (step) {
       case CAL_OPEN:  cal.er[i] = r.s; break;    /* raw values, solved in cal_finish() */
       case CAL_SHORT: cal.es[i] = r.s; break;

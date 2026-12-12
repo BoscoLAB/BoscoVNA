@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC: the VNA screen (charts, traces, marker, stimulus).
+ * BoscoVNA by DA6BOC: the VNA screen (charts, traces, marker, stimulus).
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  */
 #include <string.h>
@@ -276,7 +276,7 @@ void scr_vna_bottom(void *ctx) {
   gfx_fill(0, BOT_Y, SIDE_X, BOT_H, T->panel);
   gfx_hline(0, BOT_Y, SIDE_X, T->line);
   int pw = sweep_pos * SIDE_X / (cfg.points ? cfg.points : 1);
-  gfx_fill(0, BOT_Y, pw, 2, T->accent);
+  gfx_fill(0, BOT_Y, pw, 2, T->accent_hi);
   static const char *lab[4] = {"START", "CENTER", "SPAN", "STOP"};
   uint32_t v[4] = {cfg.start, cfg.start + (cfg.stop - cfg.start) / 2, cfg.stop - cfg.start, cfg.stop};
   int x = 12;

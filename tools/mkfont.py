@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OpenVNA font generator: renders Inter (SIL Open Font License) into 4-bit
+"""BoscoVNA font generator: renders Inter (SIL Open Font License) into 4-bit
 anti-aliased glyphs, run-length coded, as C tables (src/fonts.c, src/fonts.h).
 Digits get one common advance so numbers do not jump when they change."""
 from PIL import Image, ImageDraw, ImageFont

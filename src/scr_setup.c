@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC: setup screen, touch calibration, start screen.
+ * BoscoVNA by DA6BOC: setup screen, touch calibration, start screen.
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  */
 #include <string.h>
@@ -21,12 +21,14 @@ void scr_setup_draw(void *ctx) {
   char b[48], *p;
   if (page == 1) {
     ui_card(12, 52, 608, 416, T->panel);
-    gfx_text(32, 68, &f_big, T->text, AL_LEFT, "Open");
-    gfx_text(32 + gfx_text_width(&f_big, "Open"), 68, &f_big, T->accent, AL_LEFT, "VNA");
-    gfx_text(32, 118, &f_body, T->muted, AL_LEFT, "by DA6BOC for the NanoVNA-F HW3.1, version " OPENVNA_VERSION);
+    gfx_mask(32, 72, &img_word_s_bosco, T->text);
+    gfx_mask(32, 72, &img_word_s_vna, T->accent_hi);
+    gfx_mask(405, 72, &img_logo_s_text, T->text);
+    gfx_mask(405, 72, &img_logo_s_trace, T->accent);
+    gfx_text(32, 124, &f_body, T->muted, AL_LEFT, "by DA6BOC for the NanoVNA-F HW3.1, version " BOSCOVNA_VERSION);
     static const char *lines[] = {
       "Written from scratch by Rudolf Schuba, DA6BOC (BoscoLab).",
-      "A BoscoFab project, Weissenfels, Germany.",
+      "BoscoFab is a company of BoscoLab, Rudolf Schuba, DA6BOC.",
       "",
       "Free software under the GNU GPL version 3 or later.",
       "No warranty. Source code: github.com/BoscoLAB",
@@ -36,16 +38,16 @@ void scr_setup_draw(void *ctx) {
       "BH5HNU for the NanoVNA-F hardware,",
       "DiSlord for the Si5351 frequency plan (NanoVNA-D, GPL),",
       "HamRadioDude for DipStick, which this device ran before.",
-      "Inter typeface by Rasmus Andersson (SIL Open Font License).",
+      "Typefaces Inter and Overpass (SIL Open Font License).",
     };
     for (unsigned i = 0; i < sizeof lines / sizeof lines[0]; i++)
-      gfx_text(32, 164 + i * 24, &f_small, i == 6 ? T->accent : T->text, AL_LEFT, lines[i]);
+      gfx_text(32, 164 + i * 24, &f_small, i == 6 ? T->accent_hi : T->text, AL_LEFT, lines[i]);
     return;
   }
   /* device page */
   ui_card(12, 52, 298, 416, T->panel);
   gfx_text(28, 64, &f_bold, T->text, AL_LEFT, "Device");
-  row(28, 100, "Firmware", "OpenVNA " OPENVNA_VERSION, T->text);
+  row(28, 100, "Firmware", "BoscoVNA " BOSCOVNA_VERSION, T->text);
   row(28, 126, "Hardware", "NanoVNA-F HW3.1", T->text);
   row(28, 152, "Processor", "STM32F205 120 MHz", T->text);
   p = strapp(b, "800 x 480, set "); *p++ = (char)('A' + (lcd_id[2] - 0x0A)); *p = 0;
@@ -84,9 +86,9 @@ static void tc_draw(void *ctx) {
   char b[40], *p = strapp(b, "Touch the centre of the cross  ("); p = fmt_int(p, t->n + 1); strapp(p, " of 4)");
   gfx_text(400, 240, &f_body, T->muted, AL_CENTER, b);
   gfx_text(400, 270, &f_small, T->faint, AL_CENTER, "Press the rocker to cancel");
-  gfx_hline(t->x - 16, t->y, 33, T->accent);
-  gfx_vline(t->x, t->y - 16, 33, T->accent);
-  gfx_circle(t->x, t->y, 8, t->done ? T->good : T->accent);
+  gfx_hline(t->x - 16, t->y, 33, T->accent_hi);
+  gfx_vline(t->x, t->y - 16, 33, T->accent_hi);
+  gfx_circle(t->x, t->y, 8, t->done ? T->good : T->accent_hi);
 }
 static int solve3(double m[3][4]) {
   for (int c = 0; c < 3; c++) {
@@ -183,7 +185,7 @@ static void splash_draw(void *ctx) {
   (void)ctx;
   gfx_fill(0, 0, LCD_W, LCD_H, T->bg);
   /* emblem: a Smith chart with a trace spiralling to the centre */
-  int cx = 230, cy = 220, r = 110;
+  int cx = 190, cy = 180, r = 105;
   gfx_circle(cx, cy, r, T->grid2);
   gfx_circle(cx, cy, r - 1, T->grid2);
   gfx_circle(cx + r / 2, cy, r / 2, T->grid2);
@@ -194,17 +196,19 @@ static void splash_draw(void *ctx) {
   for (int k = 0; k <= 120; k++) {
     float a = k * 0.16f, m = 0.95f * (1 - k / 130.0f);
     float x = cx + r * m * cosf(a), y = cy - r * m * sinf(a);
-    if (k) gfx_line2(lx, ly, x, y, T->accent);
+    if (k) gfx_line2(lx, ly, x, y, T->accent_hi);
     lx = x; ly = y;
   }
-  gfx_disc((int)lx, (int)ly, 6, T->accent);
-  int tx = 380;
-  int w = gfx_text(tx, 140, &f_big, T->text, AL_LEFT, "Open");
-  gfx_text(tx + w, 140, &f_big, T->accent, AL_LEFT, "VNA");
-  gfx_text(tx, 196, &f_head, T->text, AL_LEFT, "by DA6BOC");
-  gfx_text(tx, 234, &f_body, T->muted, AL_LEFT, "for NanoVNA-F HW3.1");
-  gfx_text(tx, 270, &f_small, T->faint, AL_LEFT, "Version " OPENVNA_VERSION "   GPL v3");
-  gfx_hline(0, 420, LCD_W, T->line);
-  gfx_text(400, 440, &f_small, T->muted, AL_CENTER, "BoscoFab   |   BoscoLab, Weissenfels");
+  gfx_disc((int)lx, (int)ly, 6, T->accent_hi);
+  int tx = 350;
+  gfx_mask(tx, 104, &img_word_bosco, T->text);
+  gfx_mask(tx, 104, &img_word_vna, T->accent_hi);
+  gfx_text(tx + 2, 180, &f_head, T->text, AL_LEFT, "by DA6BOC");
+  gfx_text(tx + 2, 216, &f_body, T->muted, AL_LEFT, "for NanoVNA-F HW3.1");
+  gfx_text(tx + 2, 250, &f_small, T->faint, AL_LEFT, "Version " BOSCOVNA_VERSION "   GPL v3");
+  gfx_hline(60, 330, LCD_W - 120, T->line);
+  gfx_mask((LCD_W - img_logo_text.w) / 2, 356, &img_logo_text, T->text);
+  gfx_mask((LCD_W - img_logo_text.w) / 2, 356, &img_logo_trace, T->accent);
+  gfx_text(400, 436, &f_small, T->muted, AL_CENTER, "A company of BoscoLab, Rudolf Schuba, DA6BOC");
 }
 void splash(void) { gfx_render(0, 0, LCD_W, LCD_H, splash_draw, 0); }

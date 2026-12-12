@@ -1,10 +1,11 @@
-# OpenVNA by DA6BOC
+# BoscoVNA by DA6BOC
 
 A firmware of its own for the **NanoVNA-F HW3.1** (BH5HNU / deepelec, 4.3" 800 x 480 display,
-STM32F205VE). Written from scratch by Rudolf Schuba, DA6BOC (BoscoLab), as a BoscoFab project.
+STM32F205VE). Written from scratch by Rudolf Schuba, DA6BOC (BoscoLab). BoscoFab is a company of
+BoscoLab, Rudolf Schuba, DA6BOC.
 Not a port: own user interface, own sweep and calibration code, own graphics.
 
-## Features (version 0.1)
+## Features (version 0.2)
 
 * **VNA**: S11 and S21, up to four traces in LogMag, Phase, SWR, Smith, R+jX and |Z|,
   marker with readout (drag on the chart or use the rocker), search min/max, zoom,
@@ -27,15 +28,16 @@ Range 10 kHz to 1.5 GHz (above 300 MHz on Si5351 harmonics, with less dynamic ra
 3. Copy `update2.bin` onto it, wait until it is written, switch off and on.
 
 The bootloader (first 64 KB of flash) and the SPI flash with its drive are never written by
-OpenVNA. Settings and calibrations live in flash sector 7, sector 6 is used as a scratch copy
+BoscoVNA. Settings and calibrations live in flash sector 7, sector 6 is used as a scratch copy
 during a save so that a power cut cannot lose them.
 
 ## Building
 
     sudo apt install gcc-arm-none-eabi python3-pil
-    make            # build/OpenVNA-0.1.bin and build/update2.bin
+    make            # build/BoscoVNA-0.2.bin and build/update2.bin
 
-`make fonts` regenerates `src/fonts.c` from the Inter OTF files (fonts-inter package).
+`make fonts` regenerates `src/fonts.c` from the Inter OTF files (fonts-inter package),
+`make images` regenerates `src/images.c` (logo and wordmark) with rsvg-convert and Overpass.
 
 ## Hardware notes
 
@@ -49,4 +51,8 @@ XPT2046 touch, rocker on PC7/PC8/PC9, battery on PC0.
 GNU GPL version 3 or later (see LICENSE). The Si5351 frequency plan follows the band plan used by
 the NanoVNA-F; thanks to edy555 and the NanoVNA community, BH5HNU for the hardware, DiSlord
 (NanoVNA-D) and HamRadioDude (DipStick). Inter typeface by The Inter Project Authors under the
-SIL Open Font License 1.1 (fonts/OFL-Inter.txt).
+SIL Open Font License 1.1 (fonts/OFL-Inter.txt), wordmark in Overpass by The Overpass Project
+Authors, also SIL OFL 1.1 (fonts/OFL-Overpass.txt).
+
+The BoscoFab name and logo (assets/boscofab-logo.svg and its bitmaps in src/images.c) belong to
+BoscoFab, Rudolf Schuba, and are not covered by the GPL. Forks should replace them.

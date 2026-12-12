@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC: user interface basics (input, widgets, menus, keypad, top bar).
+ * BoscoVNA by DA6BOC: user interface basics (input, widgets, menus, keypad, top bar).
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  */
 #include <string.h>
@@ -65,7 +65,7 @@ void ui_card(int x, int y, int w, int h, color_t c) { gfx_round(x, y, w, h, 8, c
 /* style 0 normal, 1 accent (selected), 2 dim */
 void ui_button(int x, int y, int w, int h, const char *label, const char *value, int style) {
   color_t bg = style == 1 ? T->accent : T->panel2, fg = style == 1 ? T->on_accent : (style == 2 ? T->faint : T->text);
-  color_t fv = style == 1 ? T->on_accent : T->accent;
+  color_t fv = style == 1 ? T->on_accent : T->accent_hi;
   gfx_round(x, y, w, h, 8, bg);
   const font_t *fl = gfx_text_width(&f_bold, label) <= w - 20 ? &f_bold : &f_small;
   if (value && *value) {
@@ -165,7 +165,7 @@ void ui_top(void *ctx) {
   const char *ct = cs == 0 ? "NO CAL" : cs == 1 ? "CAL" : cs == 2 ? "CAL ~" : "CAL ?";
   if (cs && cfg.cal_slot) { static char t2[12]; char *p = strapp(t2, ct); *p++ = ' '; fmt_int(p, cfg.cal_slot); ct = t2; }
   color_t cc = cs == 1 || cs == 2 ? T->good : cs == 3 ? T->warn : T->warn;
-  int cw = gfx_text_width(&f_small, ct) + 20, cxp = bx - 50 - cw;
+  int cw = gfx_text_width(&f_small, ct) + 20, cxp = bx - 60 - cw;
   gfx_round(cxp, 9, cw, 22, 11, cs == 1 || cs == 2 ? T->accent_dark : HEX(0x4A3A12));
   gfx_text(cxp + cw / 2, 11, &f_small, cc, AL_CENTER, ct);
   if (sweep_hold) {
@@ -181,7 +181,7 @@ static void toast_draw(void *ctx) {
   (void)ctx;
   gfx_fill(toast_x, TOAST_Y, toast_w, 40, T->bg);
   gfx_round(toast_x, TOAST_Y, toast_w, 40, 20, T->panel2);
-  gfx_frame(toast_x + 18, TOAST_Y + 39, toast_w - 36, 1, 1, T->accent);
+  gfx_frame(toast_x + 18, TOAST_Y + 39, toast_w - 36, 1, 1, T->accent_hi);
   gfx_text(toast_x + toast_w / 2, TOAST_Y + 10, &f_body, T->text, AL_CENTER, status_msg);
 }
 

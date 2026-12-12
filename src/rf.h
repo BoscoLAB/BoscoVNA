@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC for the NanoVNA-F HW3.1: signal source and receiver.
+ * BoscoVNA by DA6BOC for the NanoVNA-F HW3.1: signal source and receiver.
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  */
 #pragma once

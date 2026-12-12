@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC: antenna analyzer screen.
+ * BoscoVNA by DA6BOC: antenna analyzer screen.
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  */
 #include <string.h>
@@ -105,7 +105,7 @@ void scr_ant_draw(void *ctx) {
   /* big SWR card */
   ui_card(12, 52, 292, 204, T->panel);
   gfx_text(28, 62, &f_small, T->muted, AL_LEFT, cursor >= 0 ? "SWR AT CURSOR" : "LOWEST SWR");
-  gfx_text(290, 62, &f_small, T->accent, AL_RIGHT, b->name);
+  gfx_text(290, 62, &f_small, T->accent_hi, AL_RIGHT, b->name);
   if (have) {
     float s = swr_at(i);
     if (s >= 10) strapp(fmt_float(t, s, 0), ""); else fmt_float(t, s, 2);
@@ -171,7 +171,7 @@ void scr_ant_draw(void *ctx) {
   }
   fmt_freq(t, cfg.start, 3); gfx_text(GX, GY + GH + 6, &f_small, T->faint, AL_LEFT, t);
   fmt_freq(t, cfg.stop, 3);  gfx_text(GX + GW, GY + GH + 6, &f_small, T->faint, AL_RIGHT, t);
-  gfx_text((bx0 + bx1) / 2, GY + GH + 6, &f_small, T->accent, AL_CENTER, b->name);
+  gfx_text((bx0 + bx1) / 2, GY + GH + 6, &f_small, T->accent_hi, AL_CENTER, b->name);
   if (!have) return;
   int y0 = gfx_clip_y0() - 4, y1 = gfx_clip_y1() + 4;
   float xp = gx(0), yp = gy_swr(swr_at(0));

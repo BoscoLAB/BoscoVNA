@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC: user interface.
+ * BoscoVNA by DA6BOC: user interface.
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  */
 #pragma once
@@ -7,7 +7,7 @@
 #include "gfx.h"
 #include "vna.h"
 
-#define OPENVNA_VERSION "0.1.1"
+#define BOSCOVNA_VERSION "0.2"
 
 /* layout, landscape 800 x 480 */
 #define TOP_H    40

@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC: calibration screen and guided calibration.
+ * BoscoVNA by DA6BOC: calibration screen and guided calibration.
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  */
 #include <string.h>
@@ -22,7 +22,7 @@ static void prog_draw(void *ctx) {
   gfx_fill(PR_X - 4, PR_Y - 4, PR_W + 8, 18, T->bg);
   gfx_round(PR_X, PR_Y, PR_W, 10, 5, T->panel2);
   int w = prog_n ? PR_W * (prog_i + 1) / prog_n : 0;
-  if (w > 10) gfx_round(PR_X, PR_Y, w, 10, 5, T->accent);
+  if (w > 10) gfx_round(PR_X, PR_Y, w, 10, 5, T->accent_hi);
 }
 static void progress(int i, int n) {
   prog_i = i; prog_n = n;
@@ -50,18 +50,18 @@ void scr_cal_draw(void *ctx) {
   for (int k = 0; k < CAL_STEPS; k++) {
     int x = card_x(k), done = (cal.done >> k) & 1, act = busy_step == k;
     gfx_round(x, CARD_Y, CARD_W, CARD_H, 10, act ? T->accent_dark : T->panel);
-    if (done) gfx_frame(x, CARD_Y, CARD_W, CARD_H, 2, T->accent);
+    if (done) gfx_frame(x, CARD_Y, CARD_W, CARD_H, 2, T->accent_hi);
     gfx_text(x + CARD_W / 2, CARD_Y + 14, &f_bold, T->text, AL_CENTER, std_names[k]);
     gfx_text(x + CARD_W / 2, CARD_Y + 40, &f_small, T->faint, AL_CENTER, k < 3 ? "PORT 1" : "PORT 1 + 2");
     /* state symbol */
     int cx = x + CARD_W / 2, cy = CARD_Y + 86;
-    if (act) gfx_text(cx, cy - 12, &f_body, T->accent, AL_CENTER, CH_ELLIPSIS);
+    if (act) gfx_text(cx, cy - 12, &f_body, T->accent_hi, AL_CENTER, CH_ELLIPSIS);
     else if (done) {
       gfx_disc(cx, cy, 18, T->accent);
       gfx_line2(cx - 8, cy, cx - 2, cy + 7, T->on_accent);
       gfx_line2(cx - 2, cy + 7, cx + 9, cy - 7, T->on_accent);
     } else gfx_circle(cx, cy, 18, T->grid2);
-    gfx_text(cx, CARD_Y + 112, &f_small, done ? T->accent : T->muted, AL_CENTER, done ? "measured" : k < 3 ? "tap to measure" : "optional");
+    gfx_text(cx, CARD_Y + 112, &f_small, done ? T->accent_hi : T->muted, AL_CENTER, done ? "measured" : k < 3 ? "tap to measure" : "optional");
   }
   const char *hint = busy_step >= 0 ? std_help[busy_step] :
     (cal.done & 7) == 7 ? "Tap APPLY to use it, then SAVE it to a slot" :
@@ -175,7 +175,7 @@ static void wz_prog_draw(void *ctx) {
   (void)ctx;
   gfx_fill(WZ_X + 20, WZ_Y + 160, WZ_W - 40, 12, T->panel);
   gfx_round(WZ_X + 20, WZ_Y + 160, WZ_W - 40, 10, 5, T->panel2);
-  if (wz_bar_x > 10) gfx_round(WZ_X + 20, WZ_Y + 160, wz_bar_x, 10, 5, T->accent);
+  if (wz_bar_x > 10) gfx_round(WZ_X + 20, WZ_Y + 160, wz_bar_x, 10, 5, T->accent_hi);
 }
 static void wz_progress(int i, int n) {
   wz_bar_x = (WZ_W - 40) * (i + 1) / n;

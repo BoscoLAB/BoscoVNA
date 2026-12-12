@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC for the NanoVNA-F HW3.1: signal source, receiver and sampling.
+ * BoscoVNA by DA6BOC for the NanoVNA-F HW3.1: signal source, receiver and sampling.
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  *
  * The NanoVNA-F has the original NanoVNA receiver (edy555's design):

@@ -1,4 +1,4 @@
-/* OpenVNA start-up for the STM32F205 (behind the U-disk bootloader at 0x08000000). GPL v3 or later. */
+/* BoscoVNA start-up for the STM32F205 (behind the U-disk bootloader at 0x08000000). GPL v3 or later. */
 #include <stdint.h>
 extern uint32_t _sidata, _sdata, _edata, _sbss, _ebss, _estack;
 int main(void);

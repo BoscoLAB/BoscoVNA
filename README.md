@@ -5,6 +5,16 @@ STM32F205VE). Written from scratch by Rudolf Schuba, DA6BOC (BoscoLab). BoscoFab
 BoscoLab, Rudolf Schuba, DA6BOC. Contact: da6boc@darc.de
 Not a port: own user interface, own sweep and calibration code, own graphics.
 
+![Start screen](doc/start.png)
+
+| VNA | Antenna | Tune |
+|---|---|---|
+| ![VNA](doc/vna.png) | ![Antenna](doc/antenna.png) | ![Tune](doc/tune.png) |
+| **Multi-band** | **Cable (TDR)** | **Cable loss** |
+| ![Multi-band](doc/multiband.png) | ![Cable](doc/cable-tdr.png) | ![Loss](doc/cable-loss.png) |
+
+Screenshots from the emulator used during development.
+
 ## Features (version 0.4)
 
 * **VNA**: S11 and S21, up to four traces in LogMag, Phase, SWR, Smith, R+jX and |Z|,

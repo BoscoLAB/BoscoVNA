@@ -77,7 +77,7 @@ int main(void) {
     if (has_bottom && now - last_bottom > 250) { need_bottom = 1; last_bottom = now; }
     static uint32_t last_live; static uint32_t live_mark;
     uint32_t mark = tab == TAB_SA ? (uint32_t)now : sweep_pos;
-    if ((tab == TAB_VNA || tab == TAB_SA) && !sweep_hold && mark != live_mark && now - last_live > 600) { need_plot = 1; last_live = now; live_mark = mark; }
+    if ((tab == TAB_VNA || tab == TAB_SA) && !sweep_hold && mark != live_mark && now - last_live > 1000) { need_plot = 1; last_live = now; live_mark = mark; }
     if (now - last_top > 10000) { need_top = 1; last_top = now; }    /* battery */
     ui_redraw();
   }

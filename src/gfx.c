@@ -90,30 +90,27 @@ void gfx_round(int x, int y, int w, int h, int r, color_t c) {
   }
 }
 
-/* Xiaolin Wu's line */
-static inline float fpart(float v) { return v - floorf(v); }
+/* Xiaolin Wu's line, in 16.16 fixed point: the Cortex-M3 has no FPU */
 void gfx_line(float x0, float y0, float x1, float y1, color_t c) {
   if ((y0 < cy0 - 2 && y1 < cy0 - 2) || (y0 > cy1 + 2 && y1 > cy1 + 2)) return;
   if ((x0 < cx0 - 2 && x1 < cx0 - 2) || (x0 > cx1 + 2 && x1 > cx1 + 2)) return;
-  int steep = fabsf(y1 - y0) > fabsf(x1 - x0);
-  float t;
-  if (steep) { t = x0; x0 = y0; y0 = t; t = x1; x1 = y1; y1 = t; }
-  if (x0 > x1) { t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; }
-  float dx = x1 - x0, dy = y1 - y0, g = dx == 0 ? 1 : dy / dx;
-  int xs = (int)floorf(x0 + 0.5f), xe = (int)floorf(x1 + 0.5f);
-  if (!steep) {                               /* only the strip's rows matter: clip the x range */
-    if (xs < cx0 - 1) xs = cx0 - 1;
-    if (xe > cx1) xe = cx1;
-  } else {
-    if (xs < cy0 - 1) xs = cy0 - 1;
-    if (xe > cy1) xe = cy1;
-  }
-  for (int x = xs; x <= xe; x++) {
-    float y = y0 + g * (x - x0);
-    int iy = (int)floorf(y);
-    int a = (int)((1.0f - fpart(y)) * 256), b = 256 - a;
-    if (steep) { plot(iy, x, c, a); plot(iy + 1, x, c, b); }
-    else       { plot(x, iy, c, a); plot(x, iy + 1, c, b); }
+  int32_t X0 = (int32_t)(x0 * 65536.0f), Y0 = (int32_t)(y0 * 65536.0f);
+  int32_t X1 = (int32_t)(x1 * 65536.0f), Y1 = (int32_t)(y1 * 65536.0f), t;
+  int32_t adx = X1 > X0 ? X1 - X0 : X0 - X1, ady = Y1 > Y0 ? Y1 - Y0 : Y0 - Y1;
+  int steep = ady > adx;
+  if (steep) { t = X0; X0 = Y0; Y0 = t; t = X1; X1 = Y1; Y1 = t; }
+  if (X0 > X1) { t = X0; X0 = X1; X1 = t; t = Y0; Y0 = Y1; Y1 = t; }
+  int32_t dx = X1 - X0, dy = Y1 - Y0;
+  int32_t g = dx < 256 ? 0 : (int32_t)(((int64_t)dy << 16) / dx);   /* slope, 16.16 */
+  int xs = (X0 + 32768) >> 16, xe = (X1 + 32768) >> 16;
+  if (!steep) { if (xs < cx0 - 1) xs = cx0 - 1; if (xe > cx1) xe = cx1; }
+  else        { if (xs < cy0 - 1) xs = cy0 - 1; if (xe > cy1) xe = cy1; }
+  int32_t y = Y0 + (int32_t)(((int64_t)g * (((int32_t)xs << 16) - X0)) >> 16);
+  for (int x = xs; x <= xe; x++, y += g) {
+    int iy = y >> 16;
+    int b2 = (y >> 8) & 255, a2 = 256 - b2;
+    if (steep) { plot(iy, x, c, a2); plot(iy + 1, x, c, b2); }
+    else       { plot(x, iy, c, a2); plot(x, iy + 1, c, b2); }
   }
 }
 void gfx_line2(float x0, float y0, float x1, float y1, color_t c) {
@@ -131,15 +128,16 @@ void gfx_polyline(const int16_t *xy, int n, color_t c, int thick) {
     if (thick) gfx_line2(x0, y0, x1, y1, c); else gfx_line(x0, y0, x1, y1, c);
   }
 }
+static int16_t sintab[129];                     /* sin over a full turn in 128 steps, Q14 */
 void gfx_circle(float cx, float cy, float r, color_t c) {
   if (cy + r < cy0 - 2 || cy - r > cy1 + 2) return;
-  int n = (int)(r * 0.8f) + 16;
-  if (n > 180) n = 180;
+  if (!sintab[32]) for (int i = 0; i <= 128; i++) sintab[i] = (int16_t)(16384.0f * sinf(6.2831853f * i / 128));
+  int step = r > 60 ? 1 : r > 25 ? 2 : 4;
+  float k = r / 16384.0f;
   float px0 = cx + r, py0 = cy;
-  for (int i = 1; i <= n; i++) {
-    float a = 6.2831853f * i / n;
-    float px1 = cx + r * cosf(a), py1 = cy + r * sinf(a);
-    gfx_line(px0, py0, px1, py1, c);
+  for (int i = step; i <= 128; i += step) {
+    float px1 = cx + k * sintab[(i + 32) & 127], py1 = cy + k * sintab[i & 127];
+    if (!((py0 < cy0 - 2 && py1 < cy0 - 2) || (py0 > cy1 + 2 && py1 > cy1 + 2))) gfx_line(px0, py0, px1, py1, c);
     px0 = px1; py0 = py1;
   }
 }

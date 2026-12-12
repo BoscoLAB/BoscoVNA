@@ -1,0 +1,529 @@
+/*
+ * OpenVNA by DA6BOC: the VNA screen (charts, traces, marker, stimulus).
+ * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
+ */
+#include <string.h>
+#include <math.h>
+#include "ui.h"
+#include "hw.h"
+
+#define NGX 10
+#define NGY 8
+#define CHIP_H 26
+static const char *fmt_names[FMT_COUNT] = {"LogMag", "Phase", "SWR", "Smith", "R+jX", "|Z|"};
+static const char *fmt_units[FMT_COUNT] = {"dB", CH_DEG, "", "", CH_OHM, CH_OHM};
+
+/* ---------------- values ---------------- */
+static cf_t sample(const trace_t *t, int i) { return t->ch == CH_S21 ? s21[i] : s11[i]; }
+static float tval(const trace_t *t, int i, int second) {
+  cf_t z = sample(t, i);
+  switch (t->fmt) {
+    case FMT_LOGMAG: return to_db(z);
+    case FMT_PHASE:  return to_phase(z);
+    case FMT_SWR:    return to_swr(z);
+    case FMT_RX:     { cf_t r = to_z(z); return second ? r.im : r.re; }
+    case FMT_Z:      return c_abs(to_z(z));
+    default:         return 0;
+  }
+}
+static int ref_div(int fmt) { return fmt == FMT_LOGMAG ? 0 : (fmt == FMT_PHASE || fmt == FMT_RX) ? NGY / 2 : NGY; }
+
+static void scale_defaults(trace_t *t) {
+  switch (t->fmt) {
+    case FMT_LOGMAG: t->scale = 10; t->ref = 0; break;
+    case FMT_PHASE:  t->scale = 45; t->ref = 0; break;
+    case FMT_SWR:    t->scale = 1;  t->ref = 1; break;
+    case FMT_RX:     t->scale = 25; t->ref = 0; t->autoscale = 1; break;
+    case FMT_Z:      t->scale = 25; t->ref = 0; t->autoscale = 1; break;
+    default: break;
+  }
+}
+static float nice(float v) {
+  if (v <= 0) return 1;
+  float e = powf(10.0f, floorf(log10f(v))), m = v / e;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e;
+}
+static void autoscale(trace_t *t) {
+  float lo = 1e30f, hi = -1e30f;
+  for (int i = 0; i < cfg.points; i++) {
+    for (int s = 0; s < (t->fmt == FMT_RX ? 2 : 1); s++) {
+      float v = tval(t, i, s);
+      if (v > 900 || v < -900) continue;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+  }
+  if (lo > hi) return;
+  int rd = ref_div(t->fmt);
+  if (rd == NGY / 2) {
+    float a = fabsf(hi) > fabsf(lo) ? fabsf(hi) : fabsf(lo);
+    t->scale = nice(a * 1.1f / (NGY / 2)); t->ref = 0;
+  } else if (rd == 0) {
+    t->scale = nice((hi - lo) * 1.1f / NGY + 1e-6f); t->ref = ceilf(hi / t->scale) * t->scale;
+  } else {
+    if (t->fmt == FMT_SWR) lo = 1;
+    t->scale = nice((hi - lo) * 1.1f / NGY + 1e-6f); t->ref = floorf(lo / t->scale) * t->scale;
+  }
+}
+
+/* ---------------- geometry ---------------- */
+typedef struct { int rx, ry, rw, rh;      /* rectangular chart */
+                 int sx, sy, sr;          /* Smith centre and radius */
+                 int has_rect, has_smith; } geo_t;
+static geo_t G;
+static void geometry(void) {
+  int rect = 0, smith = 0;
+  for (int t = 0; t < NTRACES; t++) if (cfg.tr[t].on) { if (cfg.tr[t].fmt == FMT_SMITH) smith = 1; else rect = 1; }
+  G.has_rect = rect; G.has_smith = smith;
+  int top = PLOT_Y + CHIP_H + 12, bottom = BOT_Y - 24;
+  int right = PLOT_X + PLOT_W;
+  if (smith) {
+    int sw = rect ? 236 : PLOT_W;
+    G.sr = ((sw - 24) < (bottom - top + 14) ? (sw - 24) : (bottom - top + 14)) / 2;
+    G.sx = right - sw / 2;
+    G.sy = (top + bottom + 10) / 2;
+    right -= sw;
+  }
+  G.rx = PLOT_X + 52; G.ry = top; G.rw = right - G.rx - 12; G.rh = bottom - top;
+  G.rh -= G.rh % NGY;
+  G.rw -= G.rw % NGX;
+}
+static float px_x(int i) { return G.rx + (float)G.rw * i / (cfg.points - 1); }
+static float px_y(const trace_t *t, float v) {
+  float y = G.ry + (ref_div(t->fmt) - (v - t->ref) / t->scale) * (G.rh / NGY);
+  if (y < G.ry - 2) y = G.ry - 2;
+  if (y > G.ry + G.rh + 2) y = G.ry + G.rh + 2;
+  return y;
+}
+static void smith_xy(cf_t g, float *x, float *y) {
+  float m = c_abs(g);
+  if (m > 1.05f) { g.re *= 1.05f / m; g.im *= 1.05f / m; }
+  *x = G.sx + g.re * G.sr; *y = G.sy - g.im * G.sr;
+}
+
+/* ---------------- drawing ---------------- */
+static void chips(void) {
+  int x = PLOT_X + 10, y = PLOT_Y + 8;
+  for (int t = 0; t < NTRACES; t++) {
+    const trace_t *tr = &cfg.tr[t];
+    char b[32], *p = b;
+    *p++ = (char)('1' + t); *p++ = ' ';
+    if (tr->on) { p = strapp(p, tr->ch == CH_S21 ? "S21 " : "S11 "); p = strapp(p, fmt_names[tr->fmt]); }
+    else p = strapp(p, "off");
+    int w = gfx_text_width(&f_small, b) + 30;
+    color_t c = T->trace[t];
+    gfx_round(x, y, w, CHIP_H, 13, t == cfg.active ? T->panel2 : T->bg);
+    if (t == cfg.active) gfx_frame(x + 10, y + CHIP_H - 2, w - 20, 2, 1, c);
+    gfx_disc(x + 12, y + CHIP_H / 2, 4, tr->on ? c : T->faint);
+    gfx_text(x + 22, y + 4, &f_small, tr->on ? T->text : T->faint, AL_LEFT, b);
+    x += w + 6;
+  }
+}
+
+static void rect_chart(void) {
+  for (int i = 0; i <= NGX; i++) {
+    int x = G.rx + G.rw * i / NGX;
+    if (i == 0 || i == NGX) gfx_vline(x, G.ry, G.rh + 1, T->grid2); else gfx_vdash(x, G.ry, G.rh, 2, 3, T->grid2);
+  }
+  for (int j = 0; j <= NGY; j++) {
+    int y = G.ry + G.rh * j / NGY;
+    if (j == 0 || j == NGY) gfx_hline(G.rx, y, G.rw + 1, T->grid2); else gfx_hdash(G.rx, y, G.rw, 2, 3, T->grid2);
+  }
+  /* y labels of the active trace (or the first rectangular one) */
+  int at = cfg.active;
+  if (!cfg.tr[at].on || cfg.tr[at].fmt == FMT_SMITH)
+    for (int t = 0; t < NTRACES; t++) if (cfg.tr[t].on && cfg.tr[t].fmt != FMT_SMITH) { at = t; break; }
+  const trace_t *ta = &cfg.tr[at];
+  if (ta->on && ta->fmt != FMT_SMITH) {
+    for (int j = 0; j <= NGY; j += 2) {
+      float v = ta->ref + (ref_div(ta->fmt) - j) * ta->scale;
+      char b[16];
+      fmt_float(b, v, ta->scale < 0.1f ? 2 : ta->scale < 1 ? 1 : 0);
+      gfx_text(G.rx - 6, G.ry + G.rh * j / NGY - 9, &f_small, T->trace[at], AL_RIGHT, b);
+    }
+  }
+  /* frequency labels */
+  char b[24];
+  fmt_freq(b, cfg.start, 3); gfx_text(G.rx, G.ry + G.rh + 4, &f_small, T->muted, AL_LEFT, b);
+  fmt_freq(b, cfg.start + (cfg.stop - cfg.start) / 2, 3); gfx_text(G.rx + G.rw / 2, G.ry + G.rh + 4, &f_small, T->muted, AL_CENTER, b);
+  fmt_freq(b, cfg.stop, 3); gfx_text(G.rx + G.rw, G.ry + G.rh + 4, &f_small, T->muted, AL_RIGHT, b);
+  /* marker line */
+  if (cfg.marker_on) gfx_vdash((int)px_x(cfg.marker), G.ry, G.rh, 4, 3, T->faint);
+  /* traces, active one last */
+  if (!sweep_seq) return;
+  for (int k = 0; k < NTRACES; k++) {
+    int t = (cfg.active + 1 + k) % NTRACES;
+    const trace_t *tr = &cfg.tr[t];
+    if (!tr->on || tr->fmt == FMT_SMITH) continue;
+    int y0 = gfx_clip_y0() - 4, y1 = gfx_clip_y1() + 4;
+    for (int s = 0; s < (tr->fmt == FMT_RX ? 2 : 1); s++) {
+      color_t c = T->trace[t];
+      if (s) c = (color_t)(((c >> 1) & 0x7BEF) + ((T->text >> 1) & 0x7BEF));   /* X lighter than R */
+      float xp = px_x(0), yp = px_y(tr, tval(tr, 0, s));
+      for (int i = 1; i < cfg.points; i++) {
+        float xn = px_x(i), yn = px_y(tr, tval(tr, i, s));
+        if (!((yp < y0 && yn < y0) || (yp > y1 && yn > y1))) gfx_line2(xp, yp, xn, yn, c);
+        xp = xn; yp = yn;
+      }
+    }
+    if (cfg.marker_on) {
+      float mx = px_x(cfg.marker), my = px_y(tr, tval(tr, cfg.marker, 0));
+      gfx_tri((int)mx, (int)my - 9, 6, 1, T->trace[t]);
+    }
+  }
+}
+
+static void smith_chart(void) {
+  float cxp = G.sx, cyp = G.sy, R = G.sr;
+  gfx_circle(cxp, cyp, R, T->grid2);
+  gfx_hline((int)(cxp - R), (int)cyp, (int)(2 * R), T->grid);
+  static const float rs[] = {0.2f, 0.5f, 1.0f, 2.0f, 5.0f};
+  for (int i = 0; i < 5; i++) {                 /* constant resistance circles */
+    float r = rs[i];
+    gfx_circle(cxp + R * r / (1 + r), cyp, R / (1 + r), i == 2 ? T->grid2 : T->grid);
+  }
+  static const float xs[] = {0.2f, 0.5f, 1.0f, 2.0f, 5.0f};
+  for (int i = 0; i < 5; i++) {                 /* constant reactance arcs, inside the chart */
+    for (int sgn = -1; sgn <= 1; sgn += 2) {
+      float xv = xs[i] * sgn, lx = 0, ly = 0;
+      for (int k = 0; k <= 40; k++) {
+        float r = k == 40 ? 1000.0f : tanf(k * 0.0384f);   /* r from 0 to large */
+        cf_t z = {r, xv}, num = {z.re - 1, z.im}, den = {z.re + 1, z.im};
+        float d = den.re * den.re + den.im * den.im;
+        cf_t g = {(num.re * den.re + num.im * den.im) / d, (num.im * den.re - num.re * den.im) / d};
+        float x = cxp + g.re * R, y = cyp - g.im * R;
+        if (k) gfx_line(lx, ly, x, y, i == 2 ? T->grid2 : T->grid);
+        lx = x; ly = y;
+      }
+    }
+  }
+  gfx_text((int)(cxp + R), (int)(cyp + 4), &f_small, T->faint, AL_RIGHT, CH_OHM);
+  if (!sweep_seq) return;
+  for (int k = 0; k < NTRACES; k++) {
+    int t = (cfg.active + 1 + k) % NTRACES;
+    const trace_t *tr = &cfg.tr[t];
+    if (!tr->on || tr->fmt != FMT_SMITH) continue;
+    float xp, yp; smith_xy(sample(tr, 0), &xp, &yp);
+    for (int i = 1; i < cfg.points; i++) {
+      float xn, yn; smith_xy(sample(tr, i), &xn, &yn);
+      gfx_line2(xp, yp, xn, yn, T->trace[t]);
+      xp = xn; yp = yn;
+    }
+    if (cfg.marker_on) {
+      float mx, my; smith_xy(sample(tr, cfg.marker), &mx, &my);
+      gfx_disc((int)mx, (int)my, 5, T->marker);
+      gfx_disc((int)mx, (int)my, 3, T->trace[t]);
+    }
+  }
+}
+
+static char *value_text(char *b, const trace_t *tr, int i) {
+  cf_t z = sample(tr, i);
+  switch (tr->fmt) {
+    case FMT_LOGMAG: b = fmt_float(b, to_db(z), 2); return strapp(b, " dB");
+    case FMT_PHASE:  b = fmt_float(b, to_phase(z), 1); return strapp(b, CH_DEG);
+    case FMT_SWR:    b = strapp(b, "SWR "); { float s = to_swr(z); return s > 99 ? strapp(b, ">99") : fmt_float(b, s, 2); }
+    case FMT_Z:      b = fmt_float(b, c_abs(to_z(z)), 1); return strapp(b, " " CH_OHM);
+    default: {
+      cf_t r = to_z(z);
+      b = fmt_float(b, r.re, 1);
+      b = strapp(b, r.im < 0 ? " - j" : " + j");
+      b = fmt_float(b, fabsf(r.im), 1);
+      return strapp(b, " " CH_OHM);
+    }
+  }
+}
+
+static void marker_box(void) {
+  if (!cfg.marker_on || !sweep_seq) return;
+  int n = 0;
+  for (int t = 0; t < NTRACES; t++) if (cfg.tr[t].on) n++;
+  int w = 196, h = 30 + 21 * n;
+  int x = G.has_rect ? G.rx + G.rw - w - 6 : PLOT_X + 10, y = G.has_rect ? G.ry + 6 : PLOT_Y + CHIP_H + 16;
+  gfx_round(x, y, w, h, 8, T->panel);
+  gfx_frame(x, y, w, h, 1, T->line);
+  char b[32];
+  fmt_freq(b, vna_freq(cfg.marker), 4);
+  gfx_text(x + 10, y + 5, &f_bold, T->text, AL_LEFT, b);
+  int yy = y + 29;
+  for (int t = 0; t < NTRACES; t++) {
+    const trace_t *tr = &cfg.tr[t];
+    if (!tr->on) continue;
+    gfx_disc(x + 14, yy + 9, 4, T->trace[t]);
+    value_text(b, tr, cfg.marker);
+    gfx_text(x + 26, yy, &f_small, T->text, AL_LEFT, b);
+    yy += 21;
+  }
+}
+
+void scr_vna_draw_plot(void *ctx) {
+  (void)ctx;
+  geometry();
+  gfx_fill(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, T->bg);
+  chips();
+  if (G.has_rect) rect_chart();
+  if (G.has_smith) smith_chart();
+  if (!G.has_rect && !G.has_smith) gfx_text(PLOT_X + PLOT_W / 2, PLOT_Y + PLOT_H / 2, &f_body, T->muted, AL_CENTER, "All traces off");
+  marker_box();
+  if (!sweep_seq) gfx_text(PLOT_X + PLOT_W / 2, PLOT_Y + PLOT_H / 2 + 30, &f_body, T->muted, AL_CENTER, "Measuring" CH_ELLIPSIS);
+}
+
+/* ---------------- bottom bar ---------------- */
+static const char *speed_names[3] = {"Fast", "Normal", "Precise"};
+static int16_t bot_x[5] = {12, 168, 324, 480, 632};
+void scr_vna_bottom(void *ctx) {
+  (void)ctx;
+  gfx_fill(0, BOT_Y, SIDE_X, BOT_H, T->panel);
+  gfx_hline(0, BOT_Y, SIDE_X, T->line);
+  int pw = sweep_pos * SIDE_X / (cfg.points ? cfg.points : 1);
+  gfx_fill(0, BOT_Y, pw, 2, T->accent);
+  static const char *lab[4] = {"START", "CENTER", "SPAN", "STOP"};
+  uint32_t v[4] = {cfg.start, cfg.start + (cfg.stop - cfg.start) / 2, cfg.stop - cfg.start, cfg.stop};
+  int x = 12;
+  for (int i = 0; i < 4; i++) {
+    bot_x[i] = (int16_t)x;
+    x += gfx_text(x, BOT_Y + 9, &f_small, T->faint, AL_LEFT, lab[i]) + 6;
+    char b[20]; fmt_freq(b, v[i], 6);
+    char *sp = strchr(b, ' '), *d = strchr(b, '.');      /* drop trailing zeros: 25.500 MHz -> 25.5 MHz */
+    if (d && sp) { char *e = sp; while (e[-1] == '0') e--; if (e[-1] == '.') e--; memmove(e, sp, strlen(sp) + 1); }
+    x += gfx_text(x, BOT_Y + 9, &f_small, T->text, AL_LEFT, b) + 20;
+  }
+  bot_x[4] = (int16_t)x;
+}
+
+/* ---------------- menus ---------------- */
+static char vbuf[8][32];
+static const char *v_trace(void) { char *p = vbuf[0]; *p++ = (char)('1' + cfg.active); *p++ = ' '; strapp(p, cfg.tr[cfg.active].on ? "on" : "off"); return vbuf[0]; }
+static const char *v_format(void) { return fmt_names[cfg.tr[cfg.active].fmt]; }
+static const char *v_channel(void) { return cfg.tr[cfg.active].ch == CH_S21 ? "S21  PORT 2" : "S11  PORT 1"; }
+static const char *v_scale(void) {
+  trace_t *t = &cfg.tr[cfg.active];
+  if (t->fmt == FMT_SMITH) return "-";
+  char *p = fmt_float(vbuf[1], t->scale, t->scale < 1 ? 2 : 0);
+  p = strapp(p, " "); p = strapp(p, fmt_units[t->fmt]); p = strapp(p, "/div");
+  if (t->autoscale) strapp(p, " A");
+  return vbuf[1];
+}
+static const char *v_marker(void) { if (!cfg.marker_on) return "off"; fmt_freq(vbuf[2], vna_freq(cfg.marker), 4); return vbuf[2]; }
+static const char *v_stim(void) {
+  /* "1.0 > 50.0 MHz": the start without its unit when both share one */
+  char a[16], *p = fmt_freq(a, cfg.start, 1), *e = fmt_freq(vbuf[3] + 16, cfg.stop, 1);
+  (void)e;
+  const char *ua = strchr(a, ' '), *ub = strchr(vbuf[3] + 16, ' ');
+  if (ua && ub && !strcmp(ua, ub)) *(char *)ua = 0;
+  (void)p;
+  char tmp[16]; strcpy(tmp, vbuf[3] + 16);
+  p = strapp(vbuf[3], a); p = strapp(p, " " CH_RIGHT " "); strapp(p, tmp);
+  return vbuf[3];
+}
+static const char *v_run(void) { return sweep_hold ? "on hold" : "running"; }
+static const char *v_points(void) { fmt_int(vbuf[4], cfg.points); return vbuf[4]; }
+static const char *v_speed(void) { return speed_names[cfg.speed % 3]; }
+static const char *v_auto(void) { return cfg.tr[cfg.active].autoscale ? "on" : "off"; }
+static const char *v_mk(void) { return cfg.marker_on ? "on" : "off"; }
+
+static void redraw_all(void) { need_plot = need_side = need_bottom = 1; }
+
+static const menu_t m_trace, m_format, m_scale, m_marker, m_stim;
+static void a_push_trace(int i)  { (void)i; menu_push(&m_trace); }
+static void a_push_format(int i) { (void)i; menu_push(&m_format); }
+static void a_push_scale(int i)  { (void)i; menu_push(&m_scale); }
+static void a_push_marker(int i) { (void)i; menu_push(&m_marker); }
+static void a_push_stim(int i)   { (void)i; menu_push(&m_stim); }
+static void a_channel(int i) {
+  (void)i; trace_t *t = &cfg.tr[cfg.active];
+  t->ch = t->ch == CH_S11 ? CH_S21 : CH_S11;
+  if (t->ch == CH_S21 && (t->fmt == FMT_SMITH || t->fmt == FMT_SWR || t->fmt == FMT_RX || t->fmt == FMT_Z)) { t->fmt = FMT_LOGMAG; scale_defaults(t); }
+  sweep_pos = 0; redraw_all();
+}
+static void a_run(int i) { (void)i; sweep_hold = !sweep_hold; need_top = 1; redraw_all(); }
+
+static const menu_t m_main = {"VNA", 7, {
+  {"TRACE", v_trace, a_push_trace, 0}, {"FORMAT", v_format, a_push_format, 0}, {"CHANNEL", v_channel, a_channel, 0},
+  {"SCALE", v_scale, a_push_scale, 0}, {"MARKER", v_marker, a_push_marker, 0}, {"STIMULUS", v_stim, a_push_stim, 0},
+  {"RUN / HOLD", v_run, a_run, 0}}};
+
+/* trace menu */
+static char tlab[4][24];
+static const char *v_t(int t) {
+  const trace_t *tr = &cfg.tr[t];
+  char *p = tlab[t];
+  if (!tr->on) { strapp(p, "off"); return tlab[t]; }
+  p = strapp(p, tr->ch == CH_S21 ? "S21 " : "S11 "); strapp(p, fmt_names[tr->fmt]);
+  return tlab[t];
+}
+static const char *v_t0(void) { return v_t(0); }
+static const char *v_t1(void) { return v_t(1); }
+static const char *v_t2(void) { return v_t(2); }
+static const char *v_t3(void) { return v_t(3); }
+static void a_sel(int i) {
+  if (cfg.active == i) cfg.tr[i].on = !cfg.tr[i].on;     /* second tap switches it on or off */
+  else { cfg.active = (uint8_t)i; if (!cfg.tr[i].on) cfg.tr[i].on = 1; }
+  sweep_pos = 0; redraw_all();
+}
+static const menu_t m_trace = {"TRACE", 4, {
+  {"TRACE 1", v_t0, a_sel, 0}, {"TRACE 2", v_t1, a_sel, 0}, {"TRACE 3", v_t2, a_sel, 0}, {"TRACE 4", v_t3, a_sel, 0}}};
+
+/* format menu */
+static void a_fmt(int i) {
+  trace_t *t = &cfg.tr[cfg.active];
+  t->fmt = (uint8_t)i; t->on = 1; t->autoscale = 0;
+  if (t->ch == CH_S21 && i != FMT_LOGMAG && i != FMT_PHASE) t->ch = CH_S11;
+  scale_defaults(t);
+  menu_back(0); redraw_all();
+}
+static const menu_t m_format = {"FORMAT", 6, {
+  {"LogMag", 0, a_fmt, 0}, {"Phase", 0, a_fmt, 0}, {"SWR", 0, a_fmt, 0},
+  {"Smith", 0, a_fmt, 0}, {"R + jX", 0, a_fmt, 0}, {"|Z|", 0, a_fmt, 0}}};
+
+/* scale menu */
+static void a_auto(int i) { (void)i; trace_t *t = &cfg.tr[cfg.active]; t->autoscale = !t->autoscale; if (t->autoscale) autoscale(t); redraw_all(); }
+static float step125(float v, int up) {
+  float e = powf(10.0f, floorf(log10f(v) + 1e-4f)), m = v / e;
+  if (up) return (m < 1.5f ? 2 : m < 3.5f ? 5 : 10) * e;
+  return (m > 7 ? 5 : m > 3 ? 2 : m > 1.5f ? 1 : 0.5f) * e;
+}
+static void a_sc_up(int i)  { (void)i; trace_t *t = &cfg.tr[cfg.active]; t->autoscale = 0; t->scale = step125(t->scale, 1); redraw_all(); }
+static void a_sc_dn(int i)  { (void)i; trace_t *t = &cfg.tr[cfg.active]; t->autoscale = 0; t->scale = step125(t->scale, 0); redraw_all(); }
+static void a_ref_up(int i) { (void)i; trace_t *t = &cfg.tr[cfg.active]; t->autoscale = 0; t->ref += t->scale; redraw_all(); }
+static void a_ref_dn(int i) { (void)i; trace_t *t = &cfg.tr[cfg.active]; t->autoscale = 0; t->ref -= t->scale; redraw_all(); }
+static void a_sc_def(int i) { (void)i; trace_t *t = &cfg.tr[cfg.active]; t->autoscale = 0; scale_defaults(t); t->autoscale = 0; redraw_all(); }
+static const menu_t m_scale = {"SCALE", 6, {
+  {"AUTO SCALE", v_auto, a_auto, 0}, {"SCALE +", v_scale, a_sc_up, 0}, {"SCALE " "-", v_scale, a_sc_dn, 0},
+  {"REF UP", 0, a_ref_up, 0}, {"REF DOWN", 0, a_ref_dn, 0}, {"DEFAULT", 0, a_sc_def, 0}}};
+
+/* marker menu */
+static void a_mk(int i) { (void)i; cfg.marker_on = !cfg.marker_on; redraw_all(); }
+static void search(int mx) {
+  trace_t *t = &cfg.tr[cfg.active];
+  int best = 0; float bv = 0;
+  for (int i = 0; i < cfg.points; i++) {
+    float v;
+    if (t->fmt == FMT_SMITH || t->fmt == FMT_SWR) v = -c_abs(sample(t, i));   /* best match */
+    else v = tval(t, i, 0);
+    if (!mx) v = -v;
+    if (t->fmt == FMT_SMITH || t->fmt == FMT_SWR) v = mx ? -v : v;
+    if (i == 0 || v > bv) { bv = v; best = i; }
+  }
+  cfg.marker = (uint16_t)best; cfg.marker_on = 1; redraw_all();
+}
+static void a_min(int i) { (void)i; search(0); }
+static void a_max(int i) { (void)i; search(1); }
+static void a_mk_center(int i) {
+  (void)i;
+  uint32_t f = vna_freq(cfg.marker), span = cfg.stop - cfg.start;
+  uint32_t s = f > span / 2 ? f - span / 2 : RF_FMIN;
+  vna_set_range(s, s + span); cfg.marker = cfg.points / 2; redraw_all();
+}
+static void a_mk_zoom(int i) {
+  (void)i;
+  uint32_t f = vna_freq(cfg.marker), span = (cfg.stop - cfg.start) / 4;
+  if (span < 1000) span = 1000;
+  uint32_t s = f > span / 2 ? f - span / 2 : RF_FMIN;
+  vna_set_range(s, s + span); cfg.marker = cfg.points / 2; sweep_seq = 0; redraw_all();
+}
+static const char *v_zoom(void) { return "span / 4"; }
+static const menu_t m_marker = {"MARKER", 5, {
+  {"MARKER", v_mk, a_mk, 0}, {"SEARCH MIN", 0, a_min, 0}, {"SEARCH MAX", 0, a_max, 0},
+  {"TO CENTER", 0, a_mk_center, 0}, {"ZOOM IN", v_zoom, a_mk_zoom, 0}}};
+
+/* stimulus menu */
+static void edit(int what) {
+  static const char *titles[4] = {"START FREQUENCY", "STOP FREQUENCY", "CENTER FREQUENCY", "SPAN"};
+  uint32_t f;
+  if (!keypad_freq(titles[what], &f)) return;
+  uint32_t s = cfg.start, e = cfg.stop, c = s + (e - s) / 2, sp = e - s;
+  switch (what) {
+    case 0: s = f; if (e <= s) e = s + sp; break;
+    case 1: e = f; if (e <= s) s = e > sp ? e - sp : RF_FMIN; break;
+    case 2: s = f > sp / 2 ? f - sp / 2 : RF_FMIN; e = s + sp; break;
+    default: sp = f < 1000 ? 1000 : f; s = c > sp / 2 ? c - sp / 2 : RF_FMIN; e = s + sp; break;
+  }
+  vna_set_range(s, e);
+  sweep_seq = 0;
+  redraw_all(); need_top = 1;
+}
+static void a_start(int i) { (void)i; edit(0); }
+static void a_stop(int i) { (void)i; edit(1); }
+static void a_center(int i) { (void)i; edit(2); }
+static void a_span(int i) { (void)i; edit(3); }
+static void a_points(int i) {
+  (void)i; static const uint16_t p[4] = {51, 101, 201, 401};
+  int k = 0; while (k < 4 && p[k] != cfg.points) k++;
+  vna_set_points(p[(k + 1) % 4]); sweep_seq = 0; redraw_all(); need_top = 1;
+}
+static void a_speed(int i) { (void)i; cfg.speed = (uint8_t)((cfg.speed + 1) % 3); redraw_all(); }
+static char sv[4][20];
+static const char *v_start(void) { fmt_freq(sv[0], cfg.start, 3); return sv[0]; }
+static const char *v_stop(void) { fmt_freq(sv[1], cfg.stop, 3); return sv[1]; }
+static const char *v_center(void) { fmt_freq(sv[2], cfg.start + (cfg.stop - cfg.start) / 2, 3); return sv[2]; }
+static const char *v_span(void) { fmt_freq(sv[3], cfg.stop - cfg.start, 3); return sv[3]; }
+static const menu_t m_stim = {"STIMULUS", 6, {
+  {"START", v_start, a_start, 0}, {"STOP", v_stop, a_stop, 0}, {"CENTER", v_center, a_center, 0},
+  {"SPAN", v_span, a_span, 0}, {"POINTS", v_points, a_points, 0}, {"SPEED", v_speed, a_speed, 0}}};
+
+void scr_vna_enter(void) { menu_set(&m_main); }
+
+/* after every sweep */
+void scr_vna_sweep_done(void) {
+  for (int t = 0; t < NTRACES; t++) if (cfg.tr[t].on && cfg.tr[t].autoscale && cfg.tr[t].fmt != FMT_SMITH) autoscale(&cfg.tr[t]);
+}
+
+/* ---------------- events ---------------- */
+static int dragging;
+static void marker_at(int x, int y) {
+  geometry();
+  if (G.has_smith && (x - G.sx) * (x - G.sx) + (y - G.sy) * (y - G.sy) <= (G.sr + 10) * (G.sr + 10)) {
+    int t = -1;
+    for (int k = 0; k < NTRACES; k++) if (cfg.tr[k].on && cfg.tr[k].fmt == FMT_SMITH) { t = k; if (k == cfg.active) break; }
+    if (t < 0) return;
+    int best = 0; float bd = 1e30f;
+    for (int i = 0; i < cfg.points; i++) {
+      float px, py; smith_xy(sample(&cfg.tr[t], i), &px, &py);
+      float d = (px - x) * (px - x) + (py - y) * (py - y);
+      if (d < bd) { bd = d; best = i; }
+    }
+    cfg.marker = (uint16_t)best;
+  } else if (G.has_rect && x >= G.rx - 10 && x <= G.rx + G.rw + 10) {
+    int i = (int)((x - G.rx) * (cfg.points - 1) / (float)G.rw + 0.5f);
+    if (i < 0) i = 0;
+    if (i >= cfg.points) i = cfg.points - 1;
+    cfg.marker = (uint16_t)i;
+  } else return;
+  cfg.marker_on = 1;
+  need_plot = 1; need_side = 1;
+}
+
+void scr_vna_event(const event_t *e) {
+  switch (e->type) {
+    case EV_KEY_UP:   if (cfg.marker + 1 < cfg.points) { cfg.marker++; cfg.marker_on = 1; need_plot = need_side = 1; } break;
+    case EV_KEY_DOWN: if (cfg.marker > 0) { cfg.marker--; cfg.marker_on = 1; need_plot = need_side = 1; } break;
+    case EV_KEY_PUSH: a_run(0); break;
+    case EV_KEY_PUSH_LONG: menu_back(0); break;
+    case EV_TOUCH_DOWN:
+      if (side_touch(e->x, e->y)) return;
+      if (e->y >= BOT_Y) {                                  /* stimulus bar */
+        int seg = 0;
+        while (seg < 3 && e->x >= bot_x[seg + 1] - 11) seg++;
+        static const int what[4] = {0, 2, 3, 1};
+        edit(what[seg]);
+        return;
+      }
+      if (e->y < PLOT_Y + CHIP_H + 10) {                    /* trace chips */
+        int x = PLOT_X + 10;
+        for (int t = 0; t < NTRACES; t++) {
+          char b[32], *p = b; *p++ = (char)('1' + t); *p++ = ' ';
+          if (cfg.tr[t].on) { p = strapp(p, cfg.tr[t].ch == CH_S21 ? "S21 " : "S11 "); p = strapp(p, fmt_names[cfg.tr[t].fmt]); }
+          else p = strapp(p, "off");
+          int w = gfx_text_width(&f_small, b) + 30;
+          if (e->x >= x && e->x < x + w) { cfg.active = (uint8_t)t; redraw_all(); return; }
+          x += w + 6;
+        }
+        return;
+      }
+      dragging = 1; marker_at(e->x, e->y); break;
+    case EV_TOUCH_MOVE: if (dragging) marker_at(e->x, e->y); break;
+    case EV_TOUCH_UP: dragging = 0; break;
+    default: break;
+  }
+}

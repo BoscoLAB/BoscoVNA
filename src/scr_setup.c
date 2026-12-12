@@ -1,0 +1,210 @@
+/*
+ * OpenVNA by DA6BOC: setup screen, touch calibration, start screen.
+ * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
+ */
+#include <string.h>
+#include <math.h>
+#include "ui.h"
+#include "hw.h"
+
+static int page;                   /* 0 device, 1 about */
+static uint32_t reset_armed;
+
+static void row(int x, int y, const char *k, const char *v, color_t c) {
+  gfx_text(x, y, &f_small, T->muted, AL_LEFT, k);
+  gfx_text(x + 104, y, &f_small, c, AL_LEFT, v);
+}
+
+void scr_setup_draw(void *ctx) {
+  (void)ctx;
+  gfx_fill(0, TOP_H, SIDE_X, 480 - TOP_H, T->bg);
+  char b[48], *p;
+  if (page == 1) {
+    ui_card(12, 52, 608, 416, T->panel);
+    gfx_text(32, 68, &f_big, T->text, AL_LEFT, "Open");
+    gfx_text(32 + gfx_text_width(&f_big, "Open"), 68, &f_big, T->accent, AL_LEFT, "VNA");
+    gfx_text(32, 118, &f_body, T->muted, AL_LEFT, "by DA6BOC for the NanoVNA-F HW3.1, version " OPENVNA_VERSION);
+    static const char *lines[] = {
+      "Written from scratch by Rudolf Schuba, DA6BOC (BoscoLab).",
+      "A BoscoFab project, Weissenfels, Germany.",
+      "",
+      "Free software under the GNU GPL version 3 or later.",
+      "No warranty. Source code: github.com/BoscoLAB",
+      "",
+      "With thanks to:",
+      "edy555 and the NanoVNA community for the original design,",
+      "BH5HNU for the NanoVNA-F hardware,",
+      "DiSlord for the Si5351 frequency plan (NanoVNA-D, GPL),",
+      "HamRadioDude for DipStick, which this device ran before.",
+      "Inter typeface by Rasmus Andersson (SIL Open Font License).",
+    };
+    for (unsigned i = 0; i < sizeof lines / sizeof lines[0]; i++)
+      gfx_text(32, 164 + i * 24, &f_small, i == 6 ? T->accent : T->text, AL_LEFT, lines[i]);
+    return;
+  }
+  /* device page */
+  ui_card(12, 52, 298, 416, T->panel);
+  gfx_text(28, 64, &f_bold, T->text, AL_LEFT, "Device");
+  row(28, 100, "Firmware", "OpenVNA " OPENVNA_VERSION, T->text);
+  row(28, 126, "Hardware", "NanoVNA-F HW3.1", T->text);
+  row(28, 152, "Processor", "STM32F205 120 MHz", T->text);
+  p = strapp(b, "800 x 480, set "); *p++ = (char)('A' + (lcd_id[2] - 0x0A)); *p = 0;
+  row(28, 178, "Display", b, T->text);
+  row(28, 204, "Generator", rf_flags & RF_SI5351_FOUND ? "Si5351 found" : "Si5351 missing", rf_flags & RF_SI5351_FOUND ? T->good : T->bad);
+  row(28, 230, "Receiver", rf_flags & RF_CODEC_FOUND ? "AIC3204 found" : "AIC3204 missing", rf_flags & RF_CODEC_FOUND ? T->good : T->bad);
+  row(28, 256, "Sampling", rf_flags & RF_ADC_RUNNING ? "running" : "stopped", rf_flags & RF_ADC_RUNNING ? T->good : T->bad);
+  p = fmt_float(b, battery_v(), 2); strapp(p, " V");
+  row(28, 282, "Battery", b, T->text);
+  row(28, 308, "Range", "10 kHz to 1.5 GHz", T->text);
+  row(28, 334, "Touch", cfg.touch_ok ? "calibrated" : "not calibrated", cfg.touch_ok ? T->good : T->warn);
+
+  ui_card(322, 52, 298, 416, T->panel);
+  gfx_text(338, 64, &f_bold, T->text, AL_LEFT, "Controls");
+  static const char *help[] = {
+    "Tap a tab to change the screen.",
+    "Drag on a chart to move the marker.",
+    "Rocker up and down: marker step.",
+    "Rocker press: run or hold.",
+    "Rocker press long: menu back.",
+    "",
+    "Settings are kept only after",
+    "SAVE. Calibrations are",
+    "kept in their slots (CAL screen).",
+  };
+  for (unsigned i = 0; i < sizeof help / sizeof help[0]; i++)
+    gfx_text(338, 100 + i * 26, &f_small, i >= 6 ? T->muted : T->text, AL_LEFT, help[i]);
+}
+
+/* ---------------- touch calibration ---------------- */
+typedef struct { int x, y, n, done; } tc_t;
+static void tc_draw(void *ctx) {
+  tc_t *t = ctx;
+  gfx_fill(0, 0, LCD_W, LCD_H, T->bg);
+  gfx_text(400, 200, &f_head, T->text, AL_CENTER, "Touch calibration");
+  char b[40], *p = strapp(b, "Touch the centre of the cross  ("); p = fmt_int(p, t->n + 1); strapp(p, " of 4)");
+  gfx_text(400, 240, &f_body, T->muted, AL_CENTER, b);
+  gfx_text(400, 270, &f_small, T->faint, AL_CENTER, "Press the rocker to cancel");
+  gfx_hline(t->x - 16, t->y, 33, T->accent);
+  gfx_vline(t->x, t->y - 16, 33, T->accent);
+  gfx_circle(t->x, t->y, 8, t->done ? T->good : T->accent);
+}
+static int solve3(double m[3][4]) {
+  for (int c = 0; c < 3; c++) {
+    int pv = c;
+    for (int r = c + 1; r < 3; r++) if (fabs(m[r][c]) > fabs(m[pv][c])) pv = r;
+    if (fabs(m[pv][c]) < 1e-9) return 0;
+    for (int k = 0; k < 4; k++) { double t = m[c][k]; m[c][k] = m[pv][k]; m[pv][k] = t; }
+    for (int r = 0; r < 3; r++) {
+      if (r == c) continue;
+      double f = m[r][c] / m[c][c];
+      for (int k = 0; k < 4; k++) m[r][k] -= f * m[c][k];
+    }
+  }
+  for (int r = 0; r < 3; r++) m[r][3] /= m[r][r];
+  return 1;
+}
+void touch_calibrate(void) {
+  static const int px[4] = {60, 740, 740, 60}, py[4] = {60, 60, 420, 420};
+  double rx[4], ry[4];
+  tc_t t;
+  while (touch_raw(&(int){0}, &(int){0}) || buttons()) delay_ms(10);
+  for (t.n = 0; t.n < 4; t.n++) {
+    t.x = px[t.n]; t.y = py[t.n]; t.done = 0;
+    gfx_render(0, 0, LCD_W, LCD_H, tc_draw, &t);
+    long sx = 0, sy = 0; int cnt = 0;
+    for (;;) {
+      int x, y;
+      if (buttons()) { while (buttons()) delay_ms(10); need_full = 1; return; }
+      if (touch_raw(&x, &y)) { if (++cnt > 3) { sx += x; sy += y; } }
+      else if (cnt > 12) break;
+      else cnt = 0, sx = sy = 0;
+      delay_ms(5);
+    }
+    rx[t.n] = (double)sx / (cnt - 3); ry[t.n] = (double)sy / (cnt - 3);
+    t.done = 1;
+    gfx_render(t.x - 20, t.y - 20, 41, 41, tc_draw, &t);
+    delay_ms(250);
+  }
+  /* least squares: screen = a rx + b ry + c */
+  float res[6];
+  for (int axis = 0; axis < 2; axis++) {
+    double m[3][4] = {{0}};
+    for (int i = 0; i < 4; i++) {
+      double v[3] = {rx[i], ry[i], 1}, s = axis ? py[i] : px[i];
+      for (int r = 0; r < 3; r++) { for (int c = 0; c < 3; c++) m[r][c] += v[r] * v[c]; m[r][3] += v[r] * s; }
+    }
+    if (!solve3(m)) { ui_status("Touch calibration failed"); need_full = 1; return; }
+    for (int k = 0; k < 3; k++) res[axis * 3 + k] = (float)m[k][3];
+  }
+  /* plausibility: the corners must land within 25 pixels */
+  for (int i = 0; i < 4; i++) {
+    float x = res[0] * rx[i] + res[1] * ry[i] + res[2], y = res[3] * rx[i] + res[4] * ry[i] + res[5];
+    if (fabsf(x - px[i]) > 25 || fabsf(y - py[i]) > 25) { ui_status("Touch calibration failed, try again"); need_full = 1; return; }
+  }
+  memcpy(cfg.touch, res, sizeof res);
+  cfg.touch_ok = 1;
+  ui_status(cfg_save() ? "Touch calibrated and saved" : "Touch calibrated, save failed");
+  need_full = 1;
+}
+
+/* ---------------- menu ---------------- */
+static const char *v_flip(void) { return cfg.flip ? "ports right" : "ports left"; }
+static const char *speed_names[3] = {"Fast", "Normal", "Precise"};
+static const char *v_speed(void) { return speed_names[cfg.speed % 3]; }
+static const char *v_page(void) { return page ? "credits" : "device"; }
+static const char *v_reset(void) { return reset_armed && now_ms() - reset_armed < 3000 ? "tap again" : "defaults"; }
+static void a_touch(int i) { (void)i; touch_calibrate(); }
+static void a_flip(int i) { (void)i; cfg.flip = !cfg.flip; lcd_set_flip(cfg.flip); need_full = 1; }
+static void a_speed(int i) { (void)i; cfg.speed = (uint8_t)((cfg.speed + 1) % 3); }
+static void a_page(int i) { (void)i; page = !page; need_plot = 1; }
+static void a_save(int i) { (void)i; ui_status("Saving" CH_ELLIPSIS); ui_redraw(); ui_status(cfg_save() ? "Settings saved" : "Save failed"); }
+static void a_reset(int i) {
+  (void)i;
+  if (reset_armed && now_ms() - reset_armed < 3000) {
+    float t[6]; uint8_t ok = cfg.touch_ok; memcpy(t, cfg.touch, sizeof t);
+    cfg_defaults(); memcpy(cfg.touch, t, sizeof t); cfg.touch_ok = ok;   /* keep the touch calibration */
+    cal_off(); lcd_set_flip(0); vna_set_range(cfg.start, cfg.stop);
+    reset_armed = 0; ui_status("Defaults restored (not saved yet)"); need_full = 1;
+  } else reset_armed = now_ms();
+}
+static const char *v_savev(void) { return "settings to flash"; }
+static const menu_t m_setup = {"SETUP", 6, {
+  {"TOUCH CAL", 0, a_touch, 0}, {"SCREEN", v_flip, a_flip, 0}, {"SPEED", v_speed, a_speed, 0},
+  {"SAVE", v_savev, a_save, 1}, {"RESET", v_reset, a_reset, 0}, {"PAGE", v_page, a_page, 0}}};
+
+void scr_setup_enter(void) { page = 0; menu_set(&m_setup); }
+void scr_setup_event(const event_t *e) {
+  if (e->type == EV_TOUCH_DOWN) side_touch(e->x, e->y);
+  else if (e->type == EV_KEY_PUSH) a_page(0);
+}
+
+/* ---------------- start screen ---------------- */
+static void splash_draw(void *ctx) {
+  (void)ctx;
+  gfx_fill(0, 0, LCD_W, LCD_H, T->bg);
+  /* emblem: a Smith chart with a trace spiralling to the centre */
+  int cx = 230, cy = 220, r = 110;
+  gfx_circle(cx, cy, r, T->grid2);
+  gfx_circle(cx, cy, r - 1, T->grid2);
+  gfx_circle(cx + r / 2, cy, r / 2, T->grid2);
+  gfx_circle(cx + r * 3 / 4, cy, r / 4, T->grid);
+  gfx_circle(cx + r / 4, cy, r * 3 / 4, T->grid);
+  gfx_hline(cx - r, cy, 2 * r, T->grid);
+  float lx = 0, ly = 0;
+  for (int k = 0; k <= 120; k++) {
+    float a = k * 0.16f, m = 0.95f * (1 - k / 130.0f);
+    float x = cx + r * m * cosf(a), y = cy - r * m * sinf(a);
+    if (k) gfx_line2(lx, ly, x, y, T->accent);
+    lx = x; ly = y;
+  }
+  gfx_disc((int)lx, (int)ly, 6, T->accent);
+  int tx = 380;
+  int w = gfx_text(tx, 140, &f_big, T->text, AL_LEFT, "Open");
+  gfx_text(tx + w, 140, &f_big, T->accent, AL_LEFT, "VNA");
+  gfx_text(tx, 196, &f_head, T->text, AL_LEFT, "by DA6BOC");
+  gfx_text(tx, 234, &f_body, T->muted, AL_LEFT, "for NanoVNA-F HW3.1");
+  gfx_text(tx, 270, &f_small, T->faint, AL_LEFT, "Version " OPENVNA_VERSION "   GPL v3");
+  gfx_hline(0, 420, LCD_W, T->line);
+  gfx_text(400, 440, &f_small, T->muted, AL_CENTER, "BoscoFab   |   BoscoLab, Weissenfels");
+}
+void splash(void) { gfx_render(0, 0, LCD_W, LCD_H, splash_draw, 0); }

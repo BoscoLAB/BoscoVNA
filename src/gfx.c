@@ -1,0 +1,200 @@
+/*
+ * OpenVNA by DA6BOC: drawing into strips (see gfx.h).
+ * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
+ */
+#include <math.h>
+#include "gfx.h"
+#include "hw.h"
+
+#define STRIP_H 24
+static color_t strip[LCD_W * STRIP_H];
+static int cx0, cy0, cx1, cy1;            /* clip, absolute, exclusive end */
+static int sx, sy, sw;                    /* strip origin and width (buffer stride) */
+
+int gfx_clip_y0(void) { return cy0; }
+int gfx_clip_y1(void) { return cy1; }
+
+void gfx_render(int x, int y, int w, int h, draw_fn fn, void *ctx) {
+  if (x < 0) { w += x; x = 0; }
+  if (y < 0) { h += y; y = 0; }
+  if (x + w > LCD_W) w = LCD_W - x;
+  if (y + h > LCD_H) h = LCD_H - y;
+  if (w <= 0 || h <= 0) return;
+  int rows = (int)(sizeof strip / sizeof strip[0]) / w;
+  if (rows > STRIP_H * 4) rows = STRIP_H * 4;
+  for (int yy = y; yy < y + h; yy += rows) {
+    int hh = y + h - yy < rows ? y + h - yy : rows;
+    sx = x; sy = yy; sw = w;
+    cx0 = x; cy0 = yy; cx1 = x + w; cy1 = yy + hh;
+    fn(ctx);
+    lcd_window(x, yy, w, hh);
+    lcd_push(strip, (uint32_t)(w * hh));
+  }
+}
+
+static inline color_t *px(int x, int y) { return &strip[(y - sy) * sw + (x - sx)]; }
+
+static inline color_t mix(color_t fg, color_t bg, int a) {   /* a 0..256 */
+  if (a >= 256) return fg;
+  if (a <= 0) return bg;
+  uint32_t f = ((fg & 0xF81F) | ((uint32_t)(fg & 0x07E0) << 16));
+  uint32_t b = ((bg & 0xF81F) | ((uint32_t)(bg & 0x07E0) << 16));
+  uint32_t m = (b + (((f - b) * (uint32_t)(a >> 3)) >> 5)) & 0x07E0F81F;
+  return (color_t)(m | (m >> 16));
+}
+static inline void plot(int x, int y, color_t c, int a) {
+  if (x < cx0 || x >= cx1 || y < cy0 || y >= cy1) return;
+  color_t *p = px(x, y);
+  *p = mix(c, *p, a);
+}
+
+void gfx_fill(int x, int y, int w, int h, color_t c) {
+  int x0 = x < cx0 ? cx0 : x, y0 = y < cy0 ? cy0 : y;
+  int x1 = x + w > cx1 ? cx1 : x + w, y1 = y + h > cy1 ? cy1 : y + h;
+  for (int yy = y0; yy < y1; yy++) {
+    color_t *p = px(x0, yy);
+    for (int xx = x0; xx < x1; xx++) *p++ = c;
+  }
+}
+void gfx_hline(int x, int y, int w, color_t c) { gfx_fill(x, y, w, 1, c); }
+void gfx_vline(int x, int y, int h, color_t c) { gfx_fill(x, y, 1, h, c); }
+void gfx_frame(int x, int y, int w, int h, int t, color_t c) {
+  gfx_fill(x, y, w, t, c); gfx_fill(x, y + h - t, w, t, c);
+  gfx_fill(x, y, t, h, c); gfx_fill(x + w - t, y, t, h, c);
+}
+void gfx_hdash(int x, int y, int w, int on, int off, color_t c) {
+  if (y < cy0 || y >= cy1) return;
+  for (int i = 0; i < w; i += on + off) gfx_fill(x + i, y, (i + on > w) ? w - i : on, 1, c);
+}
+void gfx_vdash(int x, int y, int h, int on, int off, color_t c) {
+  for (int i = 0; i < h; i += on + off) gfx_fill(x, y + i, 1, (i + on > h) ? h - i : on, c);
+}
+
+void gfx_round(int x, int y, int w, int h, int r, color_t c) {
+  if (y + h <= cy0 || y >= cy1) return;
+  if (r * 2 > h) r = h / 2;
+  if (r * 2 > w) r = w / 2;
+  for (int yy = y; yy < y + h; yy++) {
+    if (yy < cy0 || yy >= cy1) continue;
+    float d = 0;                               /* how far in the corner rows reach */
+    int inset = 0, edge_a = 256;
+    if (yy < y + r || yy >= y + h - r) {
+      float dy = (yy < y + r) ? (y + r - yy - 0.5f) : (yy - (y + h - r) + 0.5f);
+      d = r - sqrtf((float)r * r - dy * dy);
+      inset = (int)d;
+      edge_a = (int)((1.0f - (d - inset)) * 256);
+    }
+    gfx_fill(x + inset + 1, yy, w - 2 * inset - 2, 1, c);
+    plot(x + inset, yy, c, edge_a);
+    plot(x + w - 1 - inset, yy, c, edge_a);
+  }
+}
+
+/* Xiaolin Wu's line */
+static inline float fpart(float v) { return v - floorf(v); }
+void gfx_line(float x0, float y0, float x1, float y1, color_t c) {
+  if ((y0 < cy0 - 2 && y1 < cy0 - 2) || (y0 > cy1 + 2 && y1 > cy1 + 2)) return;
+  if ((x0 < cx0 - 2 && x1 < cx0 - 2) || (x0 > cx1 + 2 && x1 > cx1 + 2)) return;
+  int steep = fabsf(y1 - y0) > fabsf(x1 - x0);
+  float t;
+  if (steep) { t = x0; x0 = y0; y0 = t; t = x1; x1 = y1; y1 = t; }
+  if (x0 > x1) { t = x0; x0 = x1; x1 = t; t = y0; y0 = y1; y1 = t; }
+  float dx = x1 - x0, dy = y1 - y0, g = dx == 0 ? 1 : dy / dx;
+  int xs = (int)floorf(x0 + 0.5f), xe = (int)floorf(x1 + 0.5f);
+  if (!steep) {                               /* only the strip's rows matter: clip the x range */
+    if (xs < cx0 - 1) xs = cx0 - 1;
+    if (xe > cx1) xe = cx1;
+  } else {
+    if (xs < cy0 - 1) xs = cy0 - 1;
+    if (xe > cy1) xe = cy1;
+  }
+  for (int x = xs; x <= xe; x++) {
+    float y = y0 + g * (x - x0);
+    int iy = (int)floorf(y);
+    int a = (int)((1.0f - fpart(y)) * 256), b = 256 - a;
+    if (steep) { plot(iy, x, c, a); plot(iy + 1, x, c, b); }
+    else       { plot(x, iy, c, a); plot(x, iy + 1, c, b); }
+  }
+}
+void gfx_line2(float x0, float y0, float x1, float y1, color_t c) {
+  float dx = x1 - x0, dy = y1 - y0;
+  float l = sqrtf(dx * dx + dy * dy);
+  if (l < 0.01f) { plot((int)x0, (int)y0, c, 256); return; }
+  float nx = -dy / l * 0.5f, ny = dx / l * 0.5f;
+  gfx_line(x0 + nx, y0 + ny, x1 + nx, y1 + ny, c);
+  gfx_line(x0 - nx, y0 - ny, x1 - nx, y1 - ny, c);
+}
+void gfx_polyline(const int16_t *xy, int n, color_t c, int thick) {
+  for (int i = 1; i < n; i++) {
+    int x0 = xy[2 * i - 2], y0 = xy[2 * i - 1], x1 = xy[2 * i], y1 = xy[2 * i + 1];
+    if ((y0 < cy0 - 3 && y1 < cy0 - 3) || (y0 >= cy1 + 3 && y1 >= cy1 + 3)) continue;
+    if (thick) gfx_line2(x0, y0, x1, y1, c); else gfx_line(x0, y0, x1, y1, c);
+  }
+}
+void gfx_circle(float cx, float cy, float r, color_t c) {
+  if (cy + r < cy0 - 2 || cy - r > cy1 + 2) return;
+  int n = (int)(r * 0.8f) + 16;
+  if (n > 180) n = 180;
+  float px0 = cx + r, py0 = cy;
+  for (int i = 1; i <= n; i++) {
+    float a = 6.2831853f * i / n;
+    float px1 = cx + r * cosf(a), py1 = cy + r * sinf(a);
+    gfx_line(px0, py0, px1, py1, c);
+    px0 = px1; py0 = py1;
+  }
+}
+void gfx_disc(int cx, int cy, int r, color_t c) {
+  for (int yy = -r; yy <= r; yy++) {
+    if (cy + yy < cy0 || cy + yy >= cy1) continue;
+    float w = sqrtf((float)r * r - yy * yy + 0.25f);
+    int iw = (int)w;
+    gfx_fill(cx - iw, cy + yy, 2 * iw + 1, 1, c);
+    int a = (int)((w - iw) * 256);
+    plot(cx - iw - 1, cy + yy, c, a); plot(cx + iw + 1, cy + yy, c, a);
+  }
+}
+void gfx_tri(int x, int y, int s, int dir, color_t c) {
+  for (int i = 0; i <= s; i++) {
+    switch (dir) {
+      case 0: gfx_fill(x - i, y - s / 2 + i, 2 * i + 1, 1, c); break;
+      case 1: gfx_fill(x - i, y + s / 2 - i, 2 * i + 1, 1, c); break;
+      case 2: gfx_fill(x - s / 2 + i, y - i, 1, 2 * i + 1, c); break;
+      default: gfx_fill(x + s / 2 - i, y - i, 1, 2 * i + 1, c); break;
+    }
+  }
+}
+
+int gfx_text_width(const font_t *f, const char *s) {
+  int w = 0;
+  for (; *s; s++) { uint8_t ch = (uint8_t)*s; if (ch >= f->first && ch <= f->last) w += f->g[ch - f->first].adv; }
+  return w;
+}
+int gfx_text(int x, int y, const font_t *f, color_t c, int align, const char *s) {
+  int w = gfx_text_width(f, s);
+  if (align == AL_CENTER) x -= w / 2;
+  else if (align == AL_RIGHT) x -= w;
+  if (y + f->height + 8 < cy0 || y - 8 > cy1) return w;
+  for (; *s; s++) {
+    uint8_t ch = (uint8_t)*s;
+    if (ch < f->first || ch > f->last) continue;
+    const glyph_t *g = &f->g[ch - f->first];
+    int gx = x + g->xo, gy = y + g->yo, gw = g->w, gh = g->h;
+    x += g->adv;
+    if (!gw || gy + gh <= cy0 || gy >= cy1 || gx + gw <= cx0 || gx >= cx1) continue;
+    const uint8_t *d = f->bits + g->off;
+    int pos = 0, n = gw * gh;
+    while (pos < n) {
+      uint8_t v = *d++;
+      int a = v >> 4, run = (v & 15) + 1;
+      if (a) {
+        int al = a * 256 / 15;
+        for (int k = 0; k < run; k++) {
+          int p = pos + k;
+          plot(gx + p % gw, gy + p / gw, c, al);
+        }
+      }
+      pos += run;
+    }
+  }
+  return w;
+}

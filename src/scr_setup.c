@@ -187,31 +187,34 @@ void scr_setup_event(const event_t *e) {
 /* ---------------- start screen ---------------- */
 /* the start screen picture: a bench network analyzer in the style of 1980s lab equipment
    (light grey front, dark frame, light keys, one blue key), drawn freely with our own name plate */
-static void instrument(int ox, int oy) {
+static float sc;                                        /* size of the drawing */
+#define P(v) ((int)((v) * sc + 0.5f))
+static void instrument(int ox, int oy, float scale) {
+  sc = scale;
   const color_t frame = HEX(0x2C2D2B), panel = HEX(0xC4C0B3), panel2 = HEX(0xB2AEA1), key = HEX(0xE4E0D4);
   const color_t keyd = HEX(0x77756C), blue = HEX(0x3E6DB0), glass = HEX(0x05140A), grat = HEX(0x1C4426);
   const color_t metal = HEX(0xC9CDC5), ink = HEX(0x3A3A36);
-  const int W = 304, H = 196;
+  const int W = P(304), H = P(196);
   /* frame with handles and feet */
-  gfx_round(ox - 8, oy + 30, 12, H - 60, 4, HEX(0x5A5B57));
-  gfx_round(ox + W - 4, oy + 30, 12, H - 60, 4, HEX(0x5A5B57));
-  gfx_fill(ox + 18, oy + H, 40, 6, frame); gfx_fill(ox + W - 58, oy + H, 40, 6, frame);
+  gfx_round(ox - P(8), oy + P(30), P(12), H - P(60), 4, HEX(0x5A5B57));
+  gfx_round(ox + W - P(4), oy + P(30), P(12), H - P(60), 4, HEX(0x5A5B57));
+  gfx_fill(ox + P(18), oy + H, P(40), P(6), frame); gfx_fill(ox + W - P(58), oy + H, P(40), P(6), frame);
   gfx_round(ox, oy, W, H, 6, frame);
-  gfx_round(ox + 5, oy + 5, W - 10, H - 10, 3, panel);
+  gfx_round(ox + P(5), oy + P(5), W - P(10), H - P(10), 3, panel);
   /* dark band along the top with the name plate */
-  gfx_fill(ox + 5, oy + 5, W - 10, 18, frame);
-  gfx_text(ox + 14, oy + 5, &f_small, HEX(0xE8E6DE), AL_LEFT, "BoscoVNA");
-  gfx_text(ox + W - 14, oy + 5, &f_small, HEX(0xB8B6AE), AL_RIGHT, "NETWORK ANALYZER");
+  gfx_fill(ox + P(5), oy + P(5), W - P(10), P(18) + 2, frame);
+  gfx_text(ox + P(14), oy + P(5) - 1, &f_small, HEX(0xE8E6DE), AL_LEFT, "BoscoVNA");
+  if (sc > 0.9f) gfx_text(ox + W - P(14), oy + P(5), &f_small, HEX(0xB8B6AE), AL_RIGHT, "NETWORK ANALYZER");
   /* screen in a dark bezel */
-  int sx = ox + 14, sy = oy + 30, sw = 148, sh = 112;
+  int sx = ox + P(14), sy = oy + P(30), sw = P(148), sh = P(112);
   gfx_round(sx, sy, sw, sh, 6, frame);
-  gfx_round(sx + 7, sy + 7, sw - 14, sh - 14, 10, glass);
-  int gx0 = sx + 14, gy0 = sy + 14, gw = sw - 28, gh = sh - 28;
+  gfx_round(sx + P(7), sy + P(7), sw - P(14), sh - P(14), P(10), glass);
+  int gx0 = sx + P(14), gy0 = sy + P(14), gw = sw - P(28), gh = sh - P(28);
   for (int k = 0; k <= 10; k++) gfx_vline(gx0 + gw * k / 10, gy0, gh, grat);
   for (int k = 0; k <= 8; k++) gfx_hline(gx0, gy0 + gh * k / 8, gw, grat);
   float lx = 0, ly = 0;
   for (int k = 0; k <= 60; k++) {                       /* a resonance dip */
-    float u = (k - 34) / 5.0f, y = gy0 + 10 + (gh - 18) / (1 + u * u);
+    float u = (k - 34) / 5.0f, y = gy0 + P(10) + (gh - P(18)) / (1 + u * u);
     float x = gx0 + gw * k / 60.0f;
     if (k) gfx_line2(lx, ly, x, y, T->accent_hi);
     lx = x; ly = y;
@@ -222,54 +225,53 @@ static void instrument(int ox, int oy) {
     if (k) gfx_line(lx, ly, x, y, HEX(0x7FD39A));
     lx = x; ly = y;
   }
-  gfx_tri(gx0 + gw * 34 / 60, gy0 + gh - 8, 4, 0, T->text);
+  gfx_tri(gx0 + gw * 34 / 60, gy0 + gh - P(8), 4, 0, T->text);
   /* soft keys with label lines */
   for (int k = 0; k < 8; k++) {
-    gfx_round(sx + sw + 6, sy + 2 + k * 14, 20, 10, 2, key);
-    gfx_hline(sx + sw + 10, sy + 6 + k * 14, 12, keyd);
+    gfx_round(sx + sw + P(6), sy + P(2 + k * 14), P(20), P(10), 2, key);
+    gfx_hline(sx + sw + P(10), sy + P(6 + k * 14), P(12), keyd);
   }
   /* right: knob, key groups, entry keys */
-  int rx = ox + 202;
-  gfx_fill(rx - 4, oy + 28, 96, 1, panel2);
-  for (int c = 0; c < 4; c++) gfx_round(rx + c * 23, oy + 32, 19, 10, 2, key);       /* function keys */
-  for (int c = 0; c < 4; c++) gfx_round(rx + c * 23, oy + 46, 19, 10, 2, c == 0 ? blue : key);
-  int kx = rx + 22, ky = oy + 82;
-  gfx_disc(kx, ky, 18, frame);
-  gfx_disc(kx, ky, 15, HEX(0x454642));
-  gfx_circle(kx, ky, 15, HEX(0x6A6B66));
-  gfx_disc(kx + 7, ky - 7, 3, HEX(0x6A6B66));
+  int rx = ox + P(202);
+  gfx_fill(rx - P(4), oy + P(28), P(96), 1, panel2);
+  for (int c = 0; c < 4; c++) gfx_round(rx + P(c * 23), oy + P(32), P(19), P(10), 2, key);       /* function keys */
+  for (int c = 0; c < 4; c++) gfx_round(rx + P(c * 23), oy + P(46), P(19), P(10), 2, c == 0 ? blue : key);
+  int kx = rx + P(22), ky = oy + P(82);
+  gfx_disc(kx, ky, P(18), frame);
+  gfx_disc(kx, ky, P(15), HEX(0x454642));
+  gfx_circle(kx, ky, P(15), HEX(0x6A6B66));
+  gfx_disc(kx + P(7), ky - P(7), P(3), HEX(0x6A6B66));
   for (int r = 0; r < 4; r++)                                                    /* number keys */
-    for (int c = 0; c < 3; c++) gfx_round(rx + 48 + c * 15, oy + 64 + r * 12, 12, 9, 2, key);
-  /* bottom: line switch, ports in a dark recess */
-  gfx_round(sx, oy + 156, 26, 22, 2, frame);
-  gfx_fill(sx + 6, oy + 161, 14, 12, key);
-  gfx_text(sx + 32, oy + 159, &f_small, ink, AL_LEFT, "LINE");
-  for (int k = 0; k < 3; k++) gfx_round(sx + 78 + k * 24, oy + 161, 18, 11, 2, key);
-  gfx_round(rx - 4, oy + 134, 96, 50, 4, panel2);
+    for (int c = 0; c < 3; c++) gfx_round(rx + P(48 + c * 15), oy + P(64 + r * 12), P(12), P(9), 2, key);
+  /* bottom: line switch, ports in a recess */
+  gfx_round(sx, oy + P(156), P(26), P(22), 2, frame);
+  gfx_fill(sx + P(6), oy + P(161), P(14), P(12), key);
+  if (sc > 0.9f) gfx_text(sx + P(32), oy + P(159), &f_small, ink, AL_LEFT, "LINE");
+  for (int k = 0; k < 3; k++) gfx_round(sx + P(78 + k * 24), oy + P(161), P(18), P(11), 2, key);
+  gfx_round(rx - P(4), oy + P(134), P(96), P(50), 4, panel2);
   for (int k = 0; k < 2; k++) {
-    int px = rx + 18 + k * 48, py = oy + 166;
-    gfx_disc(px, py, 12, metal);
-    gfx_disc(px, py, 8, HEX(0x7A7E78));
-    gfx_disc(px, py, 5, frame);
-    gfx_disc(px, py, 2, metal);
-    char b[2] = {(char)('1' + k), 0};
-    gfx_text(px, oy + 136, &f_small, ink, AL_CENTER, b);
+    int px = rx + P(18 + k * 48), py = oy + P(166);
+    gfx_disc(px, py, P(12), metal);
+    gfx_disc(px, py, P(8), HEX(0x7A7E78));
+    gfx_disc(px, py, P(5), frame);
+    gfx_disc(px, py, P(2), metal);
   }
 }
+#undef P
 
 static void splash_draw(void *ctx) {
   (void)ctx;
   gfx_fill(0, 0, LCD_W, LCD_H, T->bg);
-  instrument(22, 84);
-  int tx = 350;
-  gfx_mask(tx, 104, &img_word_bosco, T->text);
-  gfx_mask(tx, 104, &img_word_vna, T->accent_hi);
-  gfx_text(tx + 2, 180, &f_head, T->text, AL_LEFT, "by DA6BOC");
-  gfx_text(tx + 2, 216, &f_body, T->muted, AL_LEFT, "for NanoVNA-F HW3.1");
-  gfx_text(tx + 2, 250, &f_small, T->faint, AL_LEFT, "Version " BOSCOVNA_VERSION "   GPL v3");
-  gfx_hline(60, 330, LCD_W - 120, T->line);
-  gfx_mask((LCD_W - img_logo_text.w) / 2, 356, &img_logo_text, T->text);
-  gfx_mask((LCD_W - img_logo_text.w) / 2, 356, &img_logo_trace, T->accent);
-  gfx_text(400, 436, &f_small, T->muted, AL_CENTER, "A company of BoscoLab, Rudolf Schuba, DA6BOC");
+  instrument(34, 86, 0.76f);
+  int tx = 318;
+  gfx_mask(tx, 84, &img_word_bosco, T->text);
+  gfx_mask(tx, 84, &img_word_vna, T->accent_hi);
+  gfx_text(tx + 2, 160, &f_big, T->text, AL_LEFT, "by DA6BOC");
+  gfx_text(tx + 2, 212, &f_head, T->muted, AL_LEFT, "for NanoVNA-F HW3.1");
+  gfx_text(tx + 2, 248, &f_body, T->faint, AL_LEFT, "Version " BOSCOVNA_VERSION "   GPL v3");
+  gfx_hline(60, 304, LCD_W - 120, T->line);
+  gfx_mask((LCD_W - img_logo_text.w) / 2, 332, &img_logo_text, T->text);
+  gfx_mask((LCD_W - img_logo_text.w) / 2, 332, &img_logo_trace, T->accent);
+  gfx_text(400, 418, &f_head, T->muted, AL_CENTER, "A company of BoscoLab, Rudolf Schuba, DA6BOC");
 }
 void splash(void) { gfx_render(0, 0, LCD_W, LCD_H, splash_draw, 0); }

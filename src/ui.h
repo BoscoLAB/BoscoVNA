@@ -7,7 +7,7 @@
 #include "gfx.h"
 #include "vna.h"
 
-#define BOSCOVNA_VERSION "0.3.1"
+#define BOSCOVNA_VERSION "0.3.2"
 
 /* layout, landscape 800 x 480 */
 #define TOP_H    40

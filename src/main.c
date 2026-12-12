@@ -90,7 +90,7 @@ static void fault_draw(void *ctx) {
   gfx_fill(0, 0, LCD_W, LCD_H, HEX(0x5A1410));
   gfx_text(40, 180, &f_head, HEX(0xFFFFFF), AL_LEFT, "BoscoVNA stopped");
   gfx_text(40, 226, &f_body, HEX(0xFFD0C8), AL_LEFT, fault_msg);
-  gfx_text(40, 270, &f_small, HEX(0xFFD0C8), AL_LEFT, "Please send a photo of this screen to DA6BOC. Power off and on to restart.");
+  gfx_text(40, 270, &f_small, HEX(0xFFD0C8), AL_LEFT, "Please send a photo of this screen to da6boc@darc.de. Power off and on to restart.");
 }
 __attribute__((used)) void fault_show(uint32_t *sp) {
   char *p = strapp(fault_msg, "PC "); p = fmt_hex(p, sp[6], 8); p = strapp(p, "   LR "); p = fmt_hex(p, sp[5], 8);

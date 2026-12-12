@@ -111,7 +111,8 @@ static const tr_t de[] = {
   {"Version " BOSCOVNA_VERSION "   GPL v3", "Version " BOSCOVNA_VERSION "   GPL v3"},
   {"A company of BoscoLab, Rudolf Schuba, DA6BOC", "Eine Firma von BoscoLab, Rudolf Schuba, DA6BOC"},
   {"BoscoVNA stopped", "BoscoVNA angehalten"},
-  {"Please send a photo of this screen to DA6BOC. Power off and on to restart.", "Bitte ein Foto an DA6BOC schicken. Aus- und einschalten zum Neustart."},
+  {"Please send a photo of this screen to da6boc@darc.de. Power off and on to restart.", "Bitte ein Foto an da6boc@darc.de schicken. Aus- und einschalten zum Neustart."},
+  {"Contact: da6boc@darc.de", "Kontakt: da6boc@darc.de"},
 };
 
 const char *lang(const char *s) {

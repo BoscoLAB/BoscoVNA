@@ -2,7 +2,7 @@
 
 A firmware of its own for the **NanoVNA-F HW3.1** (BH5HNU / deepelec, 4.3" 800 x 480 display,
 STM32F205VE). Written from scratch by Rudolf Schuba, DA6BOC (BoscoLab). BoscoFab is a company of
-BoscoLab, Rudolf Schuba, DA6BOC.
+BoscoLab, Rudolf Schuba, DA6BOC. Contact: da6boc@darc.de
 Not a port: own user interface, own sweep and calibration code, own graphics.
 
 ## Features (version 0.3)

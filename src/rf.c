@@ -146,6 +146,12 @@ static inline uint32_t avail(void) { return (wr_pair() - rd) & (RING - 1); }
 static int16_t sn[BLK], cs[BLK];
 static int adc_dead;
 
+static void skip_pairs(uint32_t n) {
+  rd = wr_pair();
+  uint32_t t0 = now_ms();
+  while (avail() < n) { if (now_ms() - t0 > 50) { adc_dead = 1; return; } }
+  rd = (rd + n) & (RING - 1);
+}
 /* n pairs (a multiple of 125): correlate both channels */
 static void acc(uint32_t n, cf_t *ref, cf_t *dut) {
   int64_t rs = 0, rc = 0, ds = 0, dc = 0;
@@ -171,30 +177,6 @@ static void acc(uint32_t n, cf_t *ref, cf_t *dut) {
 
 /* ---- interface ---- */
 static uint32_t settle;                          /* pairs to throw away after a change */
-static uint32_t chg_pos, chg_ms;                 /* ring position and time of the last change */
-static uint32_t base_settle = 96;                /* per speed, see rf_set_speed() */
-/* a change of frequency or input: the samples from now on need `s` pairs to settle.
-   The work done meanwhile (drawing, touch) counts towards it. */
-static void changed(uint32_t s) {
-  uint32_t el = (now_ms() - chg_ms >= 30) ? RING : ((wr_pair() - chg_pos) & (RING - 1));
-  uint32_t left = settle > el ? settle - el : 0;
-  chg_pos = wr_pair(); chg_ms = now_ms();
-  settle = s > left ? s : left;
-}
-/* wait for the settling, then point rd at the first good sample */
-static void settled(void) {
-  if (!settle || now_ms() - chg_ms >= 30) { rd = wr_pair(); settle = 0; return; }
-  uint32_t t0 = now_ms();
-  for (;;) {
-    uint32_t el = (wr_pair() - chg_pos) & (RING - 1);
-    if (el >= settle) break;
-    if (now_ms() - t0 > 50) { adc_dead = 1; break; }
-  }
-  uint32_t el = (wr_pair() - chg_pos) & (RING - 1);
-  rd = el + 64 < RING - 256 ? (chg_pos + settle) & (RING - 1) : wr_pair();
-  settle = 0;
-}
-void rf_set_speed(int speed) { base_settle = speed == 0 ? 64 : speed == 1 ? 96 : 144; }
 
 int rf_init(void) {
   for (int i = 0; i < BLK; i++) {
@@ -230,20 +212,21 @@ void rf_set_freq(uint32_t hz) {
   if (hz < RF_FMIN) hz = RF_FMIN;
   if (hz > RF_FMAX) hz = RF_FMAX;
   int k = si5351f_set_frequency(hz, 0x33);       /* drive strengths from the band table */
-  if (!k) return;                                /* same frequency: nothing to settle */
-  changed(base_settle + 48u * (uint32_t)(k - 1));  /* the codec filters; more after a band change */
+  uint32_t s = 96 + 48u * (uint32_t)k;           /* the stock firmware's settling, plus the codec filters */
+  if (s > settle) settle = s;
 }
 
 __attribute__((noinline)) void rf_select(int port2) {
   if (port2 == aic_port) return;
   aic_select(port2);
-  changed(144);                                  /* the codec filters settle on the new input */
+  if (settle < 144) settle = 144;                /* the codec filters settle on the new input */
 }
 
 int rf_measure(rf_result_t *r, uint32_t n) {
   cf_t ref, dut;
   adc_dead = 0;
-  settled();
+  skip_pairs(settle);
+  settle = 0;
   n = (n + BLK - 1) / BLK * BLK;
   acc(n, &ref, &dut);
   float d = ref.re * ref.re + ref.im * ref.im;
@@ -272,7 +255,8 @@ float rf_sa_level(uint32_t n) {
     win_n = n;
   }
   adc_dead = 0;
-  settled();
+  skip_pairs(settle);
+  settle = 0;
   int64_t ds = 0, dc = 0, wsum = 0;
   uint32_t k = 0, t0 = now_ms(), ph = 0;
   while (k < n) {
@@ -293,3 +277,4 @@ float rf_sa_level(uint32_t n) {
   float m = sqrtf((float)ds * (float)ds + (float)dc * (float)dc);
   return m * 2.0f / ((float)wsum * 32768.0f);   /* sum of win/32767 times 32767 of the table */
 }
+void rf_set_speed(int speed) { (void)speed; }      /* the settling stays as in 0.3.2 */

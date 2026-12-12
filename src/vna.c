@@ -189,10 +189,6 @@ int vna_step(void) {
   rf_measure(&r, samples[cfg.speed < 3 ? cfg.speed : 1]);
   uint32_t f = vna_freq(sweep_pos);
   int done = 0;
-  /* set the next frequency at once: it settles while the screen is drawn */
-  if (sweep_pos + 1 < cfg.points) rf_set_freq(vna_freq(sweep_pos + 1));
-  else if (pass == 0 && vna_needs_s21()) { rf_select(1); rf_set_freq(vna_freq(0)); }
-  else { rf_select(0); rf_set_freq(vna_freq(0)); }
   if (pass == 0) s11[sweep_pos] = corr11(f, r.s);
   else s21[sweep_pos] = corr21(f, r.s, s11[sweep_pos]);
   if (++sweep_pos < cfg.points) return 0;

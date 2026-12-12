@@ -7,7 +7,7 @@
 #include "gfx.h"
 #include "vna.h"
 
-#define OPENVNA_VERSION "0.1"
+#define OPENVNA_VERSION "0.1.1"
 
 /* layout, landscape 800 x 480 */
 #define TOP_H    40

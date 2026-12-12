@@ -402,7 +402,9 @@ int flash2_write(uint32_t addr, const void *data, uint32_t len) {
   return memcmp((const void *)addr, data, len) == 0;
 }
 
-/* ---- battery: PC0 on ADC1 channel 10 ---- */
+/* ---- battery: PC0 on ADC1 channel 10, divider switched on by PA15 ----
+ * As BH5HNU's firmware 1.0.5 does it: battery mV = 13420 x pin / VREFINT (channel 17),
+ * which needs no assumption about the supply of the ADC. */
 #define ADC1_SR    REG(0x40012000)
 #define ADC1_CR2   REG(0x40012008)
 #define ADC1_SMPR1 REG(0x4001200C)
@@ -412,21 +414,28 @@ int flash2_write(uint32_t addr, const void *data, uint32_t len) {
 #define ADC_CCR    REG(0x40012304)
 void bat_init(void) {
   RCC_APB2ENR |= 1u << 8;
+  PIN_HI(GPIOA, 15); pin_mode(GPIOA, 15, PM_OUT2);
   pin_mode(GPIOC, 0, PM_ANALOG);
-  ADC_CCR = 1u << 16;                                   /* ADC clock = APB2 / 4 = 15 MHz */
-  ADC1_SMPR1 = 7u;                                      /* channel 10: longest sample time */
+  ADC_CCR = (1u << 16) | (1u << 23);                    /* ADC clock = APB2 / 4, VREFINT on */
+  ADC1_SMPR1 = 7u | (7u << 21);                         /* channels 10 and 17: longest sample time */
   ADC1_SQR1 = 0; ADC1_SQR3 = 10;
   ADC1_CR2 = 1u;                                        /* on */
   delay_ms(1);
 }
-int bat_pin_mv(void) {
-  int sum = 0;
-  for (int k = 0; k < 16; k++) {
+static uint32_t adc_sum(int ch, int n) {
+  uint32_t sum = 0;
+  ADC1_SQR3 = (uint32_t)ch;
+  for (int k = 0; k < n; k++) {
     ADC1_SR = 0;
     ADC1_CR2 |= 1u << 30;                               /* start */
     wait_set(&ADC1_SR, 2, 2, 200000);
     sum += ADC1_DR & 0xFFF;
   }
-  return sum / 16 * 3300 / 4095;
+  return sum;
+}
+int bat_mv(void) {                                  /* now the battery itself, in mV */
+  uint32_t ref = adc_sum(17, 32), bat = adc_sum(10, 32);
+  if (ref < 32 * 500) return (int)(bat / 32 * 3300 / 4095 * 11);   /* no VREFINT reading: rough */
+  return (int)(13420u * bat / ref);
 }
 

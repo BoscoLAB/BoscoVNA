@@ -125,7 +125,11 @@ int side_touch(int x, int y) {
 /* ---------------- top bar ---------------- */
 static const char *tab_names[TAB_COUNT] = {"VNA", "ANTENNA", "CAL", "SETUP"};
 
-float battery_v(void) { return (float)bat_pin_mv() * 2.0f / 1000.0f; }
+float battery_v(void) {
+  static uint32_t t; static float v;
+  if (!t || now_ms() - t > 5000) { v = (float)bat_mv() / 1000.0f; t = now_ms() | 1; }
+  return v;
+}
 
 void ui_status(const char *s) {
   strncpy(status_msg, s, sizeof status_msg - 1);

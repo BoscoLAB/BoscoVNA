@@ -71,4 +71,4 @@ int  flash2_erase(uint32_t addr, uint32_t len);
 int  flash2_write(uint32_t addr, const void *data, uint32_t len);
 void flash2_recover(void);      /* at start-up: finish a save that a power cut interrupted */
 void bat_init(void);
-int  bat_pin_mv(void);
+int  bat_mv(void);

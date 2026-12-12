@@ -30,7 +30,7 @@ void scr_setup_draw(void *ctx) {
     static const char *lines[] = {
       "Written from scratch by Rudolf Schuba, DA6BOC (BoscoLab).",
       "BoscoFab is a company of BoscoLab, Rudolf Schuba, DA6BOC.",
-      "",
+      "Contact: da6boc@darc.de",
       "Free software under the GNU GPL version 3 or later.",
       "No warranty. Source code: github.com/BoscoLAB",
       "",

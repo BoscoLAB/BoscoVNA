@@ -121,7 +121,7 @@ static void run(char *s) {
   const char *c = av[0];
   if (!strcmp(c, "info")) {
     out("Board: NanoVNA-F\r\nBoscoVNA " BOSCOVNA_VERSION " by DA6BOC (BoscoLab), BoscoFab\r\n");
-    out("Hardware: NanoVNA-F HW3.1, STM32F205, 800x480\r\nFirmware: own, GPL v3 or later\r\n");
+    out("Hardware: NanoVNA-F HW3.1, STM32F205, 800x480\r\nFirmware: own, GPL v3 or later\r\nContact: da6boc@darc.de\r\n");
   } else if (!strcmp(c, "version")) out(BOSCOVNA_VERSION "\r\n");
   else if (!strcmp(c, "help")) out("Commands: info version help sweep frequencies data scan pause resume touchstone cal\r\n");
   else if (!strcmp(c, "pause")) { sweep_hold = 1; need_top = 1; }

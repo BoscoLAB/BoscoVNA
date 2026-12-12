@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC: sweep, error correction, settings.
+ * BoscoVNA by DA6BOC: sweep, error correction, settings.
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  *
  * Error model (one path, two port):

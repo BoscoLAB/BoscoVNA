@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC: drawing. Screens describe what they show in a draw function; gfx_render()
+ * BoscoVNA by DA6BOC: drawing. Screens describe what they show in a draw function; gfx_render()
  * runs it once for every strip of the area being updated and sends the strips to the screen, so
  * nothing flickers and lines and text are blended onto what is under them.
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
@@ -7,6 +7,7 @@
 #pragma once
 #include <stdint.h>
 #include "fonts.h"
+#include "images.h"
 
 typedef uint16_t color_t;
 #define RGB(r, g, b) (color_t)((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
@@ -14,7 +15,7 @@ typedef uint16_t color_t;
 
 /* BoscoFab theme: dark, green accent */
 typedef struct {
-  color_t bg, panel, panel2, line, grid, grid2, text, muted, faint, accent, accent_dark, on_accent,
+  color_t bg, panel, panel2, line, grid, grid2, text, muted, faint, accent, accent_hi, accent_dark, on_accent,
           good, warn, bad, trace[4], marker;
 } theme_t;
 extern const theme_t *T;
@@ -41,5 +42,6 @@ void gfx_disc(int cx, int cy, int r, color_t c);
 void gfx_tri(int x, int y, int size, int dir, color_t c);               /* dir 0 up, 1 down, 2 left, 3 right */
 int  gfx_text(int x, int y, const font_t *f, color_t c, int align, const char *s);   /* returns width */
 int  gfx_text_width(const font_t *f, const char *s);
+void gfx_mask(int x, int y, const mask_t *m, color_t c);   /* image mask in one colour */
 int  gfx_clip_y0(void);
 int  gfx_clip_y1(void);

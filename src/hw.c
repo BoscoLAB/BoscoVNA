@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC for the NanoVNA-F HW3.1 (BH5HNU, 4.3", STM32F205): board support
+ * BoscoVNA by DA6BOC for the NanoVNA-F HW3.1 (BH5HNU, 4.3", STM32F205): board support
  * (clock, screen, keys, touch, battery, flash). Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  *
  * Board facts (checked on a HW3.1 unit with a bring-up firmware, and from how BH5HNU's

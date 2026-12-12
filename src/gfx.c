@@ -1,5 +1,5 @@
 /*
- * OpenVNA by DA6BOC: drawing into strips (see gfx.h).
+ * BoscoVNA by DA6BOC: drawing into strips (see gfx.h).
  * Copyright (C) 2026 BoscoLab (DA6BOC). GPL v3 or later.
  */
 #include <math.h>
@@ -197,4 +197,17 @@ int gfx_text(int x, int y, const font_t *f, color_t c, int align, const char *s)
     }
   }
   return w;
+}
+
+/* a 4-bit alpha mask (images.h) in one colour */
+void gfx_mask(int x, int y, const mask_t *m, color_t c) {
+  if (y + m->h <= cy0 || y >= cy1 || x + m->w <= cx0 || x >= cx1) return;
+  int i = 0, w = m->w, total = m->w * m->h;
+  const uint8_t *p = m->rle, *end = m->rle + m->n;
+  while (p < end && i < total) {
+    int a = *p >> 4, n = (*p & 15) + 1;
+    p++;
+    if (a) for (int k = 0; k < n; k++) { int q = i + k; plot(x + q % w, y + q / w, c, a == 15 ? 256 : a * 17); }
+    i += n;
+  }
 }

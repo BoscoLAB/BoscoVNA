@@ -14,9 +14,11 @@ SPECS = [
     ('f_big',   'InterDisplay-SemiBold.otf', 40, None),
     ('f_huge',  'InterDisplay-Bold.otf', 96, '0123456789.:-+ '),
 ]
-ASCII = ''.join(chr(c) for c in range(32, 127)) + '°Ωµ…↑↓←→'
+ASCII = ''.join(chr(c) for c in range(32, 127)) + '°Ωµ…↑↓←→Δäöüå'.replace('å', 'ÄÖÜß')
 # extra characters mapped to codes 127.. : degree, Ohm, micro, ellipsis, arrows
-EXTRA = {'°': 127, 'Ω': 128, 'µ': 129, '…': 130, '↑': 131, '↓': 132, '←': 133, '→': 134}
+EXTRA = {'°': 127, 'Ω': 128, 'µ': 129, '…': 130, '↑': 131, '↓': 132, '←': 133, '→': 134,
+         'Δ': 135, 'ä': 136, 'ö': 137, 'ü': 138, 'Ä': 139, 'Ö': 140, 'Ü': 141, 'ß': 142}
+# German text is written in UTF-8 in the sources; gfx_text maps these characters to the codes above
 
 def glyph(font, ch, asc):
     # render on a big canvas, crop to ink
@@ -90,7 +92,8 @@ for name, file, size, chars in SPECS:
     print(name, 'size', size, 'bytes', len(bits) + 7 * len(gl), file=sys.stderr)
 hdr.append('/* extra characters */')
 for ch, c in EXTRA.items():
-    nm = {127: 'DEG', 128: 'OHM', 129: 'MICRO', 130: 'ELLIPSIS', 131: 'UP', 132: 'DOWN', 133: 'LEFT', 134: 'RIGHT'}[c]
+    nm = {127: 'DEG', 128: 'OHM', 129: 'MICRO', 130: 'ELLIPSIS', 131: 'UP', 132: 'DOWN', 133: 'LEFT', 134: 'RIGHT',
+          135: 'DELTA', 136: 'AE', 137: 'OE', 138: 'UE', 139: 'AE_CAP', 140: 'OE_CAP', 141: 'UE_CAP', 142: 'SZ'}[c]
     hdr.append('#define CH_%s "\\x%02x"' % (nm, c))
 open('src/fonts.h', 'w').write('\n'.join(hdr) + '\n')
 open('src/fonts.c', 'w').write('\n'.join(src) + '\n')

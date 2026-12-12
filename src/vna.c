@@ -17,7 +17,7 @@
 config_t cfg;
 cal_t cal;
 cf_t s11[MAX_POINTS], s21[MAX_POINTS];
-static cf_t raw11[MAX_POINTS], raw21[MAX_POINTS];
+uint32_t scratch[SCRATCH_WORDS];
 uint32_t sweep_seq;
 uint16_t sweep_pos;
 uint8_t sweep_hold;
@@ -26,10 +26,12 @@ static uint8_t pass;
 static uint8_t cal_valid;          /* cal holds usable terms */
 
 #define CFG_MAGIC 0x4F564E41u      /* "OVNA" */
-#define CFG_VERSION 1
-#define CAL_MAGIC 0x4F43414Cu      /* "OCAL" */
+#define CFG_VERSION 2
+#define CAL_MAGIC 0x4243414Cu      /* "BCAL" (801 point layout) */
 #define CFG_ADDR  FLASH2_BASE
-#define SLOT_ADDR(s) (FLASH2_BASE + 0x800u + ((uint32_t)(s) - 1u) * 0x5000u)
+#define SLOT_SIZE 0x8000u
+#define SLOT_ADDR(s) (FLASH2_BASE + 0x800u + ((uint32_t)(s) - 1u) * SLOT_SIZE)
+_Static_assert(sizeof(cal_t) <= SLOT_SIZE - 4, "calibration slot too small");
 
 static const uint16_t samples[3] = {125, 250, 1000};
 
@@ -71,8 +73,12 @@ void cfg_defaults(void) {
   cfg.tr[1] = (trace_t){1, CH_S11, FMT_SWR,    0, 1.0f, 1.0f};
   cfg.tr[2] = (trace_t){1, CH_S11, FMT_SMITH,  0, 1.0f, 0.0f};
   cfg.tr[3] = (trace_t){0, CH_S21, FMT_LOGMAG, 0, 10.0f, 0.0f};
-  cfg.marker_on = 1; cfg.marker = 100;
+  cfg.mk_on = 1; cfg.mk[0] = 100; cfg.mk[1] = 50; cfg.mk[2] = 150; cfg.mk[3] = 180;
   cfg.band = 5;                    /* 20 m */
+  cfg.lang = 1;                    /* Deutsch */
+  cfg.vf = 0.66f; cfg.cable_len = 2;
+  cfg.sa_start = 1000000; cfg.sa_stop = 30000000; cfg.sa_ref = 0; cfg.sa_ofs = 0;
+  cfg.usb_on = 1;
 }
 
 int cfg_save(void) {
@@ -88,8 +94,18 @@ static void cfg_load(void) {
     memcpy(&cfg, f, sizeof cfg);
     if (cfg.points < 11 || cfg.points > MAX_POINTS) cfg.points = 201;
     if (cfg.start < RF_FMIN || cfg.stop > RF_FMAX || cfg.start >= cfg.stop) { cfg.start = 1000000; cfg.stop = 50000000; }
-    if (cfg.marker >= cfg.points) cfg.marker = cfg.points / 2;
-  } else cfg_defaults();
+    for (int m = 0; m < NMARKERS; m++) if (cfg.mk[m] >= cfg.points) cfg.mk[m] = (uint16_t)(cfg.points / 2);
+    if (cfg.mk_act >= NMARKERS) cfg.mk_act = 0;
+    if (!(cfg.vf > 0.3f && cfg.vf <= 1.0f)) cfg.vf = 0.66f;
+    if (cfg.sa_start < RF_FMIN || cfg.sa_stop > RF_FMAX || cfg.sa_start >= cfg.sa_stop) { cfg.sa_start = 1000000; cfg.sa_stop = 30000000; }
+  } else {
+    /* settings of version 0.1: keep the touch calibration, the rest starts fresh */
+    int keep = f->magic == CFG_MAGIC && f->version == 1;
+    float t[6]; uint8_t ok = 0, flip = 0;
+    if (keep) { memcpy(t, f->touch, sizeof t); ok = f->touch_ok; flip = f->flip; }
+    cfg_defaults();
+    if (keep && ok) { memcpy(cfg.touch, t, sizeof t); cfg.touch_ok = 1; cfg.flip = flip; }
+  }
 }
 
 /* ---- sweep ---- */
@@ -114,12 +130,15 @@ void vna_set_range(uint32_t start, uint32_t stop) {
   if (stop > RF_FMAX) { stop = RF_FMAX; start = stop - 1000; }
   cfg.start = start; cfg.stop = stop;
   restart();
+  sweep_seq = 0;
 }
 
 void vna_set_points(int n) {
   if (n < 11) n = 11;
   if (n > MAX_POINTS) n = MAX_POINTS;
-  cfg.marker = (uint16_t)((uint32_t)cfg.marker * (uint32_t)(n - 1) / (uint32_t)(cfg.points > 1 ? cfg.points - 1 : 1));
+  for (int m = 0; m < NMARKERS; m++)
+    cfg.mk[m] = (uint16_t)((uint32_t)cfg.mk[m] * (uint32_t)(n - 1) / (uint32_t)(cfg.points > 1 ? cfg.points - 1 : 1));
+  if (cfg.points != n) sweep_seq = 0;
   cfg.points = (uint16_t)n;
   restart();
 }
@@ -144,23 +163,17 @@ int vna_cal_state(void) {
   return 2;
 }
 
-static void correct_all(int with21) {
-  for (int i = 0; i < cfg.points; i++) {
-    cf_t ed, es, er, et, ex;
-    cf_t m11 = raw11[i], m21 = raw21[i];
-    if (terms(vna_freq(i), &ed, &es, &er, &et, &ex)) {
-      cf_t d = csub(m11, ed);
-      cf_t g = cdiv(d, cadd(er, cmul(es, d)));
-      s11[i] = g;
-      if (with21) {
-        cf_t one = {1, 0};
-        s21[i] = cdiv(cmul(csub(m21, ex), csub(one, cmul(es, g))), et);
-      }
-    } else {
-      s11[i] = m11;
-      if (with21) s21[i] = m21;
-    }
-  }
+/* corrected S11 of a raw reading at f; S21 needs the corrected S11 at the same point */
+static cf_t corr11(uint32_t f, cf_t m11) {
+  cf_t ed, es, er, et, ex;
+  if (!terms(f, &ed, &es, &er, &et, &ex)) return m11;
+  cf_t d = csub(m11, ed);
+  return cdiv(d, cadd(er, cmul(es, d)));
+}
+static cf_t corr21(uint32_t f, cf_t m21, cf_t g11) {
+  cf_t ed, es, er, et, ex, one = {1, 0};
+  if (!terms(f, &ed, &es, &er, &et, &ex)) return m21;
+  return cdiv(cmul(csub(m21, ex), csub(one, cmul(es, g11))), et);
 }
 
 int vna_step(void) {
@@ -170,13 +183,40 @@ int vna_step(void) {
   rf_set_freq(vna_freq(sweep_pos));
   rf_result_t r;
   rf_measure(&r, samples[cfg.speed < 3 ? cfg.speed : 1]);
-  if (pass == 0) raw11[sweep_pos] = r.s; else raw21[sweep_pos] = r.s;
+  uint32_t f = vna_freq(sweep_pos);
+  if (pass == 0) s11[sweep_pos] = corr11(f, r.s);
+  else s21[sweep_pos] = corr21(f, r.s, s11[sweep_pos]);
   if (++sweep_pos < cfg.points) return 0;
   if (pass == 0 && vna_needs_s21()) { pass = 1; sweep_pos = 0; return 0; }
-  correct_all(pass == 1);
   restart();
   sweep_seq++;
   return 1;
+}
+
+void vna_restart(void) { restart(); }
+
+/* how many points of a channel hold data of the present setting */
+int vna_valid_points(int ch) {
+  if (sweep_seq) return cfg.points;
+  if (ch == 0) return pass == 0 ? sweep_pos : cfg.points;
+  return pass == 1 ? sweep_pos : 0;
+}
+
+/* a sweep for the USB commands: blocking, corrected with the calibration in use */
+int vna_measure_range(uint32_t start, uint32_t stop, int points, int ch, cf_t *out, uint32_t n) {
+  if (points < 1) return 0;
+  rf_select(ch);
+  int ok = 1;
+  for (int i = 0; i < points; i++) {
+    uint32_t f = points > 1 ? start + (uint32_t)(((uint64_t)(stop - start) * (uint32_t)i) / (uint32_t)(points - 1)) : start;
+    rf_set_freq(f);
+    rf_result_t r;
+    if (!rf_measure(&r, n)) ok = 0;
+    if (ch == 0) out[i] = corr11(f, r.s);
+    else out[i] = corr21(f, r.s, cx(0, 0));
+  }
+  restart();
+  return ok;
 }
 
 void vna_init(void) {
@@ -241,16 +281,16 @@ void cal_finish(void) {
 int cal_save(int slot) {
   if (slot < 1 || slot > NSLOTS) return 0;
   uint32_t a = SLOT_ADDR(slot);
-  if (!flash2_erase(a, 0x5000)) return 0;
+  if (!flash2_erase(a, SLOT_SIZE)) return 0;
   if (!flash2_write(a, &cal, sizeof cal)) return 0;
   uint32_t c = crc32(&cal, sizeof cal);
-  return flash2_write(a + 0x5000 - 4, &c, 4);
+  return flash2_write(a + SLOT_SIZE - 4, &c, 4);
 }
 
 int cal_load(int slot) {
   if (slot < 1 || slot > NSLOTS) return 0;
   const cal_t *f = (const cal_t *)SLOT_ADDR(slot);
-  uint32_t c = *(const uint32_t *)(SLOT_ADDR(slot) + 0x5000 - 4);
+  uint32_t c = *(const uint32_t *)(SLOT_ADDR(slot) + SLOT_SIZE - 4);
   if (f->magic != CAL_MAGIC || c != crc32(f, sizeof cal) || f->points < 2 || f->points > MAX_POINTS) return 0;
   memcpy(&cal, f, sizeof cal);
   cal_valid = 1;

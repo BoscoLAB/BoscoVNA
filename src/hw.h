@@ -65,7 +65,7 @@ void spi_flash_read(uint32_t addr, uint8_t *buf, uint32_t len);
 /* Settings and calibrations: flash sector 7 (0x08060000, 128 KB). The chip erases only whole
    128 KB sectors, so flash2_erase() keeps the rest of the area by copying it through sector 6. */
 #define FLASH2_BASE   0x08060000u
-#define FLASH2_SIZE   0x10000u          /* settings 2 KB + 7 calibration slots */
+#define FLASH2_SIZE   0x1F000u          /* settings 2 KB + 3 calibration slots of 32 KB */
 #define FLASH2_SECTOR 0x800u
 int  flash2_erase(uint32_t addr, uint32_t len);
 int  flash2_write(uint32_t addr, const void *data, uint32_t len);

@@ -329,7 +329,7 @@ void ui_redraw(void) {
   if (need_top) { gfx_render(0, 0, LCD_W, TOP_H, ui_top, 0); need_top = 0; }
   if (need_side) { gfx_render(SIDE_X, TOP_H, SIDE_W, 480 - TOP_H, side_draw, 0); need_side = 0; }
   if (need_plot) {
-    if (tab == TAB_VNA) gfx_render(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, main_area, 0);
+    if (tab == TAB_VNA) { scr_vna_prepare(); gfx_render(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, main_area, 0); }
     else gfx_render(0, TOP_H, SIDE_X, 480 - TOP_H, main_area, 0);
     need_plot = 0; need_toast |= status_msg[0] != 0;
   }

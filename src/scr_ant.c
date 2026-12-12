@@ -19,7 +19,7 @@ static const band_t bands[] = {
 #define NBANDS (int)(sizeof bands / sizeof bands[0])
 #define ANT_POINTS 101
 
-static uint32_t sv_start, sv_stop; static uint16_t sv_points, sv_marker;
+static uint32_t sv_start, sv_stop; static uint16_t sv_points;
 static int cursor = -1;            /* -1: follow the SWR minimum */
 static int picker;                 /* band picker shown */
 static int best;                   /* index of the lowest SWR */
@@ -208,7 +208,7 @@ static const menu_t m_ant = {"ANTENNA", 6, {
   {"BAND ONLY", 0, a_reset, 0}, {"CALIBRATE", v_cal, a_cal, 0}, {"RUN / HOLD", v_hold, a_hold, 0}}};
 
 void scr_ant_enter(void) {
-  sv_start = cfg.start; sv_stop = cfg.stop; sv_points = cfg.points; sv_marker = cfg.marker;
+  sv_start = cfg.start; sv_stop = cfg.stop; sv_points = cfg.points;
   vna_s11_only = 1; picker = 0;
   set_band_range();
   menu_set(&m_ant);
@@ -217,7 +217,6 @@ void scr_ant_leave(void) {
   vna_s11_only = 0;
   vna_set_range(sv_start, sv_stop);
   vna_set_points(sv_points);
-  cfg.marker = sv_marker < cfg.points ? sv_marker : cfg.points / 2;
   sweep_seq = 0;
 }
 void scr_ant_sweep_done(void) { analyse(); }

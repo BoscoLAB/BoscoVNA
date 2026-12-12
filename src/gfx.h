@@ -42,6 +42,7 @@ void gfx_disc(int cx, int cy, int r, color_t c);
 void gfx_tri(int x, int y, int size, int dir, color_t c);               /* dir 0 up, 1 down, 2 left, 3 right */
 int  gfx_text(int x, int y, const font_t *f, color_t c, int align, const char *s);   /* returns width */
 int  gfx_text_width(const font_t *f, const char *s);
+extern const char *(*gfx_translate)(const char *s);   /* language hook: English text in, shown text out */
 void gfx_mask(int x, int y, const mask_t *m, color_t c);   /* image mask in one colour */
 int  gfx_clip_y0(void);
 int  gfx_clip_y1(void);

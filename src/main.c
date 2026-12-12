@@ -57,6 +57,8 @@ int main(void) {
     }
     uint32_t now = now_ms();
     if (tab == TAB_VNA && now - last_bottom > 250) { need_bottom = 1; last_bottom = now; }
+    static uint32_t last_live; static uint16_t live_pos;
+    if (tab == TAB_VNA && !sweep_hold && sweep_pos != live_pos && now - last_live > 600) { need_plot = 1; last_live = now; live_pos = sweep_pos; }
     if (now - last_top > 10000) { need_top = 1; last_top = now; }    /* battery */
     ui_redraw();
   }

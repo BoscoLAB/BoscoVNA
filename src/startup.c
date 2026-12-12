@@ -16,11 +16,25 @@ __attribute__((naked)) void Reset_Handler(void) {
 __attribute__((naked)) void Default_Handler(void) {
   __asm volatile ("tst lr, #4\n ite eq\n mrseq r0, msp\n mrsne r0, psp\n ldr r1, =_estack\n sub r1, r1, #0x400\n msr msp, r1\n b fault_show");
 }
-void OTG_FS_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
+/* SVC, PendSV and SysTick are not used: the bootloader may have left SysTick running */
+static void Ignore_Handler(void) {}
+/* an interrupt nobody asked for (left on by the bootloader): switch it off and go on */
+static void Stray_IRQHandler(void) {
+  uint32_t ipsr;
+  __asm volatile ("mrs %0, ipsr" : "=r"(ipsr));
+  uint32_t n = (ipsr & 0x1FF) - 16;
+  if (n < 96) {
+    ((volatile uint32_t *)0xE000E180u)[n >> 5] = 1u << (n & 31);   /* ICER */
+    ((volatile uint32_t *)0xE000E280u)[n >> 5] = 1u << (n & 31);   /* ICPR */
+  }
+}
+void OTG_FS_IRQHandler(void) __attribute__((weak, alias("Stray_IRQHandler")));
 __attribute__((section(".isr_vector"), used))
 const void *const vectors[16 + 81] = {
   &_estack, (void *)Reset_Handler,
-  [2 ... 82] = (void *)Default_Handler,
+  [2 ... 10] = (void *)Default_Handler,                 /* NMI and the faults */
+  [11 ... 15] = (void *)Ignore_Handler,                 /* SVC, debug, PendSV, SysTick */
+  [16 ... 82] = (void *)Stray_IRQHandler,
   [16 + 67] = (void *)OTG_FS_IRQHandler,
-  [84 ... 96] = (void *)Default_Handler,
+  [84 ... 96] = (void *)Stray_IRQHandler,
 };

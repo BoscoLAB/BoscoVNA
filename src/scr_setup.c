@@ -185,25 +185,74 @@ void scr_setup_event(const event_t *e) {
 }
 
 /* ---------------- start screen ---------------- */
-static void splash_draw(void *ctx) {
-  (void)ctx;
-  gfx_fill(0, 0, LCD_W, LCD_H, T->bg);
-  /* emblem: a Smith chart with a trace spiralling to the centre */
-  int cx = 190, cy = 180, r = 105;
-  gfx_circle(cx, cy, r, T->grid2);
-  gfx_circle(cx, cy, r - 1, T->grid2);
-  gfx_circle(cx + r / 2, cy, r / 2, T->grid2);
-  gfx_circle(cx + r * 3 / 4, cy, r / 4, T->grid);
-  gfx_circle(cx + r / 4, cy, r * 3 / 4, T->grid);
-  gfx_hline(cx - r, cy, 2 * r, T->grid);
+/* the start screen picture: a bench network analyzer of the 1980s, drawn freely (no real model),
+   with the BoscoVNA name plate and a sweep on its green screen */
+static void instrument(int ox, int oy) {
+  const color_t cab = HEX(0x3B3E3A), panel = HEX(0x5E625C), trim = HEX(0x80847D), key = HEX(0x2A2D2A);
+  const color_t key2 = HEX(0x8F938B), glass = HEX(0x05140A), grat = HEX(0x1C4426), metal = HEX(0xB9BDB5);
+  const int W = 304, H = 196;
+  /* handles and feet */
+  gfx_round(ox - 8, oy + 34, 10, H - 68, 4, trim);
+  gfx_round(ox + W - 2, oy + 34, 10, H - 68, 4, trim);
+  gfx_fill(ox + 20, oy + H, 36, 6, key); gfx_fill(ox + W - 56, oy + H, 36, 6, key);
+  /* cabinet and front panel */
+  gfx_round(ox, oy, W, H, 10, cab);
+  gfx_round(ox + 6, oy + 6, W - 12, H - 12, 7, panel);
+  gfx_hline(ox + 10, oy + 8, W - 20, trim);
+  /* screen with bezel */
+  int sx = ox + 16, sy = oy + 18, sw = 150, sh = 116;
+  gfx_round(sx, sy, sw, sh, 10, key);
+  gfx_round(sx + 7, sy + 7, sw - 14, sh - 14, 12, glass);
+  int gx0 = sx + 14, gy0 = sy + 14, gw = sw - 28, gh = sh - 28;
+  for (int k = 0; k <= 10; k++) gfx_vline(gx0 + gw * k / 10, gy0, gh, grat);
+  for (int k = 0; k <= 8; k++) gfx_hline(gx0, gy0 + gh * k / 8, gw, grat);
   float lx = 0, ly = 0;
-  for (int k = 0; k <= 120; k++) {
-    float a = k * 0.16f, m = 0.95f * (1 - k / 130.0f);
-    float x = cx + r * m * cosf(a), y = cy - r * m * sinf(a);
+  for (int k = 0; k <= 60; k++) {                       /* a resonance dip */
+    float u = (k - 34) / 5.0f, y = gy0 + 10 + (gh - 18) / (1 + u * u);
+    float x = gx0 + gw * k / 60.0f;
     if (k) gfx_line2(lx, ly, x, y, T->accent_hi);
     lx = x; ly = y;
   }
-  gfx_disc((int)lx, (int)ly, 6, T->accent_hi);
+  lx = 0;
+  for (int k = 0; k <= 60; k++) {                       /* and a phase trace */
+    float x = gx0 + gw * k / 60.0f, y = gy0 + gh * 0.55f - (gh * 0.35f) * atanf((k - 34) / 4.0f) / 1.6f;
+    if (k) gfx_line(lx, ly, x, y, HEX(0x7FD39A));
+    lx = x; ly = y;
+  }
+  gfx_tri(gx0 + gw * 34 / 60, gy0 + gh - 8, 4, 0, T->text);
+  /* soft keys beside the screen */
+  for (int k = 0; k < 7; k++) gfx_round(sx + sw + 8, sy + 6 + k * 15, 22, 10, 2, key2);
+  /* right hand side: name plate, knob, keypad */
+  int rx = ox + 206;
+  gfx_round(rx, oy + 16, 84, 22, 4, key);
+  gfx_text(rx + 42, oy + 18, &f_small, T->text, AL_CENTER, "BoscoVNA");
+  int kx = rx + 42, ky = oy + 66;
+  gfx_disc(kx, ky, 21, key);
+  gfx_disc(kx, ky, 17, HEX(0x484B47));
+  gfx_circle(kx, ky, 17, trim);
+  gfx_line2(kx, ky - 6, kx, ky - 14, metal);
+  for (int r = 0; r < 3; r++)
+    for (int c = 0; c < 4; c++)
+      gfx_round(rx + 4 + c * 20, oy + 94 + r * 13, 16, 9, 2, c == 3 ? HEX(0x9C8F6A) : key2);
+  /* power switch with lamp, ports */
+  gfx_round(sx, oy + 152, 30, 20, 3, key);
+  gfx_disc(sx + 42, oy + 162, 4, T->accent_hi);
+  for (int k = 0; k < 4; k++) gfx_round(sx + 62 + k * 24, oy + 156, 18, 12, 2, key2);
+  for (int k = 0; k < 2; k++) {
+    int px = rx + 18 + k * 48, py = oy + 166;
+    gfx_disc(px, py, 12, metal);
+    gfx_disc(px, py, 8, HEX(0x6C706A));
+    gfx_disc(px, py, 5, key);
+    gfx_disc(px, py, 2, metal);
+    char b[2] = {(char)('1' + k), 0};
+    gfx_text(px, oy + 140, &f_small, T->text, AL_CENTER, b);
+  }
+}
+
+static void splash_draw(void *ctx) {
+  (void)ctx;
+  gfx_fill(0, 0, LCD_W, LCD_H, T->bg);
+  instrument(22, 84);
   int tx = 350;
   gfx_mask(tx, 104, &img_word_bosco, T->text);
   gfx_mask(tx, 104, &img_word_vna, T->accent_hi);

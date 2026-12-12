@@ -75,7 +75,7 @@ static void geometry(void) {
   int rect = 0, smith = 0;
   for (int t = 0; t < NTRACES; t++) if (cfg.tr[t].on) { if (cfg.tr[t].fmt == FMT_SMITH) smith = 1; else rect = 1; }
   G.has_rect = rect; G.has_smith = smith;
-  int top = PLOT_Y + CHIP_H + 12, bottom = BOT_Y - 24;
+  int top = PLOT_Y + CHIP_H + 12 + (((cfg.mk_on >> cfg.mk_act) & 1) ? 26 : 0), bottom = BOT_Y - 24;  /* room for the marker line */
   int right = PLOT_X + PLOT_W;
   if (smith) {
     int sw = rect ? 236 : PLOT_W;
@@ -289,19 +289,15 @@ static char *delta_text(char *b, const trace_t *tr, int i, int r) {
   return strapp(b, u);
 }
 
+/* marker readout: one line between the trace chips and the chart, so it never covers a trace */
 static void marker_box(void) {
   int m = cfg.mk_act, idx = cfg.mk[m];
-  if (!MK_ON(m) || idx >= nvalid[0]) return;
+  if (!MK_ON(m) || idx >= cfg.points) return;
   int delta = cfg.mk_delta && m != 0 && MK_ON(0);
-  int n = 0;
-  for (int t = 0; t < NTRACES; t++) if (cfg.tr[t].on) n++;
-  int w = 206, h = 30 + 21 * n;
-  int x = G.has_rect ? G.rx + G.rw - w - 6 : PLOT_X + 10, y = G.has_rect ? G.ry + 6 : PLOT_Y + CHIP_H + 16;
-  gfx_round(x, y, w, h, 8, T->panel);
-  gfx_frame(x, y, w, h, 1, T->line);
+  int x = PLOT_X + 12, y = PLOT_Y + CHIP_H + 12, right = PLOT_X + PLOT_W - 8;
   char b[40], *p = b;
   *p++ = 'M'; *p++ = (char)('1' + m); *p++ = ' '; *p = 0;
-  int wl = gfx_text(x + 10, y + 5, &f_bold, T->accent_hi, AL_LEFT, b);
+  x += gfx_text(x, y, &f_small, T->accent_hi, AL_LEFT, b);
   p = b;
   if (delta) {
     int32_t df = (int32_t)vna_freq(idx) - (int32_t)vna_freq(cfg.mk[0]);
@@ -309,18 +305,17 @@ static void marker_box(void) {
     *p++ = df < 0 ? '-' : '+';
     fmt_freq(p, (uint32_t)(df < 0 ? -df : df), 4);
   } else fmt_freq(p, vna_freq(idx), 4);
-  gfx_text(x + 10 + wl, y + 5, &f_bold, T->text, AL_LEFT, b);
-  int yy = y + 29;
+  x += gfx_text(x, y, &f_small, T->text, AL_LEFT, b) + 16;
   for (int t = 0; t < NTRACES; t++) {
     const trace_t *tr = &cfg.tr[t];
-    if (!tr->on) continue;
-    gfx_disc(x + 14, yy + 9, 4, T->trace[t]);
-    if (idx < nvalid[tr->ch]) {
-      if (delta) delta_text(b, tr, idx, cfg.mk[0]); else value_text(b, tr, idx);
-      gfx_text(x + 26, yy, &f_small, T->text, AL_LEFT, b);
-    }
-    yy += 21;
+    if (!tr->on || idx >= nvalid[tr->ch]) continue;
+    if (delta) delta_text(b, tr, idx, cfg.mk[0]); else value_text(b, tr, idx);
+    int w = gfx_text_width(&f_small, b);
+    if (x + 12 + w > right) break;
+    gfx_disc(x + 4, y + 9, 4, T->trace[t]);
+    x += 12 + gfx_text(x + 12, y, &f_small, T->text, AL_LEFT, b) + 14;
   }
+  gfx_hline(PLOT_X + 10, y + 22, PLOT_W - 20, T->line);
 }
 
 void scr_vna_draw_plot(void *ctx) {

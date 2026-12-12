@@ -57,7 +57,8 @@ int vna_valid_points(int ch);
 extern config_t cfg;
 extern cal_t cal;                 /* the error terms in use (or being made) */
 extern cf_t s11[MAX_POINTS], s21[MAX_POINTS];
-extern uint32_t sweep_seq;        /* counts finished sweeps */
+extern uint32_t sweep_seq;
+extern uint32_t sweep_ms;          /* duration of the last full sweep */        /* counts finished sweeps */
 extern uint16_t sweep_pos;        /* point being measured */
 extern uint8_t sweep_hold;
 extern int rf_flags;

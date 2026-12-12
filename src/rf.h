@@ -18,3 +18,4 @@ void rf_select(int port2);               /* 0: PORT 1 reflection (S11), 1: PORT 
 int  rf_measure(rf_result_t *r, uint32_t n);   /* n samples (rounded up to whole blocks); 0 = no data */
 void  rf_sa_mode(int on);                 /* test signal off, PORT 2 as the receiver input */
 float rf_sa_level(uint32_t n);           /* IF level, Hann window over n pairs, full scale = 1 */
+void  rf_set_speed(int speed);           /* 0 fast, 1 normal, 2 precise: settling after a step */

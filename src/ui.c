@@ -221,7 +221,10 @@ int ui_poll(event_t *e) {
     if ((k & BTN_PUSH) && !klong && now - kt0 > 700) { klong = 1; e->type = EV_KEY_PUSH_LONG; return 1; }
     if ((k & (BTN_UP | BTN_DOWN)) && now >= krep) { krep = now + 70; e->type = (k & BTN_UP) ? EV_KEY_UP : EV_KEY_DOWN; return 1; }
   }
-  /* touch */
+  /* touch: every 8 ms is enough, the read takes time */
+  static uint32_t tpoll;
+  if (now - tpoll < 8) return 0;
+  tpoll = now;
   int rx, ry;
   {
     if (touch_raw(&rx, &ry)) {

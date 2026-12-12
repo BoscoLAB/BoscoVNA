@@ -176,20 +176,31 @@ static cf_t corr21(uint32_t f, cf_t m21, cf_t g11) {
   return cdiv(cmul(csub(m21, ex), csub(one, cmul(es, g11))), et);
 }
 
+uint32_t sweep_ms;                 /* duration of the last full sweep */
+static uint32_t sweep_t0;
 int vna_step(void) {
   if (sweep_hold) return 0;
   if (sweep_pos >= cfg.points) restart();
+  if (sweep_pos == 0 && pass == 0) sweep_t0 = now_ms();
+  rf_set_speed(cfg.speed);
   if (sweep_pos == 0) rf_select(pass);
   rf_set_freq(vna_freq(sweep_pos));
   rf_result_t r;
   rf_measure(&r, samples[cfg.speed < 3 ? cfg.speed : 1]);
   uint32_t f = vna_freq(sweep_pos);
+  int done = 0;
+  /* set the next frequency at once: it settles while the screen is drawn */
+  if (sweep_pos + 1 < cfg.points) rf_set_freq(vna_freq(sweep_pos + 1));
+  else if (pass == 0 && vna_needs_s21()) { rf_select(1); rf_set_freq(vna_freq(0)); }
+  else { rf_select(0); rf_set_freq(vna_freq(0)); }
   if (pass == 0) s11[sweep_pos] = corr11(f, r.s);
   else s21[sweep_pos] = corr21(f, r.s, s11[sweep_pos]);
   if (++sweep_pos < cfg.points) return 0;
   if (pass == 0 && vna_needs_s21()) { pass = 1; sweep_pos = 0; return 0; }
+  (void)done;
   restart();
   sweep_seq++;
+  sweep_ms = now_ms() - sweep_t0;
   return 1;
 }
 

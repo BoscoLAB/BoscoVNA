@@ -186,11 +186,11 @@ static void rect_chart(void) {
       color_t c = T->trace[t];
       if (s2) c = (color_t)(((c >> 1) & 0x7BEF) + ((T->text >> 1) & 0x7BEF));   /* X lighter than R */
       if (n < 2) continue;
-      float xp = px_x(0), yp = CY(t, 0, s2);
+      int qy0 = y0 * 4, qy1 = y1 * 4, qp = cache[t][0][s2];
       for (int i = 1; i < n; i++) {
-        float xn = px_x(i), yn = CY(t, i, s2);
-        if (!((yp < y0 && yn < y0) || (yp > y1 && yn > y1))) gfx_line2(xp, yp, xn, yn, c);
-        xp = xn; yp = yn;
+        int qn = cache[t][i][s2];
+        if (!((qp < qy0 && qn < qy0) || (qp > qy1 && qn > qy1))) gfx_line2(px_x(i - 1), qp * 0.25f, px_x(i), qn * 0.25f, c);
+        qp = qn;
       }
     }
     for (int m = 0; m < NMARKERS; m++) {
@@ -216,19 +216,31 @@ static void smith_chart(void) {
     float r = rs[i];
     gfx_circle(cxp + R * r / (1 + r), cyp, R / (1 + r), i == 2 ? T->grid2 : T->grid);
   }
-  static const float xs[] = {0.2f, 0.5f, 1.0f, 2.0f, 5.0f};
-  for (int i = 0; i < 5; i++) {                 /* constant reactance arcs, inside the chart */
-    for (int sgn = -1; sgn <= 1; sgn += 2) {
-      float xv = xs[i] * sgn, lx = 0, ly = 0;
+  /* constant reactance arcs: unit chart points, computed once */
+  static int16_t arc[10][41][2];                /* Q13 */
+  static uint8_t arc_ok;
+  if (!arc_ok) {
+    static const float xs[] = {0.2f, 0.5f, 1.0f, 2.0f, 5.0f};
+    for (int i = 0; i < 10; i++) {
+      float xv = xs[i >> 1] * ((i & 1) ? 1 : -1);
       for (int k = 0; k <= 40; k++) {
         float r = k == 40 ? 1000.0f : tanf(k * 0.0384f);   /* r from 0 to large */
-        cf_t z = {r, xv}, num = {z.re - 1, z.im}, den = {z.re + 1, z.im};
+        cf_t num = {r - 1, xv}, den = {r + 1, xv};
         float d = den.re * den.re + den.im * den.im;
-        cf_t g = {(num.re * den.re + num.im * den.im) / d, (num.im * den.re - num.re * den.im) / d};
-        float x = cxp + g.re * R, y = cyp - g.im * R;
-        if (k) gfx_line(lx, ly, x, y, i == 2 ? T->grid2 : T->grid);
-        lx = x; ly = y;
+        arc[i][k][0] = (int16_t)(8192.0f * (num.re * den.re + num.im * den.im) / d);
+        arc[i][k][1] = (int16_t)(8192.0f * (num.im * den.re - num.re * den.im) / d);
       }
+    }
+    arc_ok = 1;
+  }
+  float q = R / 8192.0f;
+  for (int i = 0; i < 10; i++) {
+    color_t c = (i >> 1) == 2 ? T->grid2 : T->grid;
+    float lx = cxp + arc[i][0][0] * q, ly = cyp - arc[i][0][1] * q;
+    for (int k = 1; k <= 40; k++) {
+      float x = cxp + arc[i][k][0] * q, y = cyp - arc[i][k][1] * q;
+      if (!((ly < gfx_clip_y0() - 2 && y < gfx_clip_y0() - 2) || (ly > gfx_clip_y1() + 2 && y > gfx_clip_y1() + 2))) gfx_line(lx, ly, x, y, c);
+      lx = x; ly = y;
     }
   }
   gfx_text((int)(cxp + R), (int)(cyp + 4), &f_small, T->faint, AL_RIGHT, CH_OHM);
@@ -238,11 +250,11 @@ static void smith_chart(void) {
     if (!tr->on || tr->fmt != FMT_SMITH) continue;
     int n = nvalid[tr->ch];
     if (n < 2) continue;
-    float xp = CX(t, 0), yp = CY(t, 0, 1);
+    int qy0 = (gfx_clip_y0() - 4) * 4, qy1 = (gfx_clip_y1() + 4) * 4, qp = cache[t][0][1];
     for (int i = 1; i < n; i++) {
-      float xn = CX(t, i), yn = CY(t, i, 1);
-      gfx_line2(xp, yp, xn, yn, T->trace[t]);
-      xp = xn; yp = yn;
+      int qn = cache[t][i][1];
+      if (!((qp < qy0 && qn < qy0) || (qp > qy1 && qn > qy1))) gfx_line2(CX(t, i - 1), qp * 0.25f, CX(t, i), qn * 0.25f, T->trace[t]);
+      qp = qn;
     }
     for (int m = 0; m < NMARKERS; m++) {
       if (!MK_ON(m) || cfg.mk[m] >= n) continue;
@@ -351,6 +363,10 @@ void scr_vna_bottom(void *ctx) {
     x += gfx_text(x, BOT_Y + 9, &f_small, T->text, AL_LEFT, b) + 20;
   }
   bot_x[4] = (int16_t)x;
+  if (sweep_ms) {                                        /* how long one sweep takes */
+    char b[16], *p = fmt_float(b, sweep_ms / 1000.0f, 1); strapp(p, " s");
+    gfx_text(SIDE_X - 10, BOT_Y + 9, &f_small, T->faint, AL_RIGHT, b);
+  }
 }
 
 /* ---------------- menus ---------------- */

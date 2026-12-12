@@ -59,6 +59,29 @@ char *fmt_freq(char *b, uint32_t hz, int digits) {
   return strapp(b, u);
 }
 
+/* decimal number times a power of ten, without floating point: "14.2" with unit 1e6 -> 14200000.
+   Accepts digits, one point and an exponent ("1.4e8"). Saturates at 4.2e9. */
+uint32_t parse_dec(const char *s, int pow10, const char **end) {
+  uint64_t m = 0; int frac = 0, dot = 0, exp = 0;
+  while ((*s >= '0' && *s <= '9') || (*s == '.' && !dot)) {
+    if (*s == '.') dot = 1;
+    else if (m < 100000000000000000ull) { m = m * 10 + (uint64_t)(*s - '0'); if (dot) frac++; }
+    s++;
+  }
+  if (*s == 'e' || *s == 'E') {
+    int neg = 0; s++;
+    if (*s == '-') { neg = 1; s++; } else if (*s == '+') s++;
+    while (*s >= '0' && *s <= '9') exp = exp * 10 + (*s++ - '0');
+    if (neg) exp = -exp;
+  }
+  if (end) *end = s;
+  int e = pow10 + exp - frac;
+  while (e > 0) { if (m > 4200000000ull) return 4200000000u; m *= 10; e--; }
+  while (e < -1) { m /= 10; e++; }
+  if (e == -1) m = (m + 5) / 10;
+  return m > 4200000000ull ? 4200000000u : (uint32_t)m;
+}
+
 /* ---------------- widgets ---------------- */
 void ui_card(int x, int y, int w, int h, color_t c) { gfx_round(x, y, w, h, 8, c); }
 
@@ -290,18 +313,9 @@ int keypad_freq(const char *title, uint32_t *hz) {
     if (c < 0 || c > 3 || r < 0 || r > 3) continue;
     int i = r * 4 + c;
     if (c == 3) {                                                 /* unit: done */
-      static const uint32_t mul[4] = {1000000000u, 1000000u, 1000u, 1u};
+      static const int8_t pw[4] = {9, 6, 3, 0};
       if (!k.n) break;
-      double v = 0, frac = 0, div = 1; int dot = 0;
-      for (int j = 0; j < k.n; j++) {
-        if (k.entry[j] == '.') { dot = 1; continue; }
-        if (!dot) v = v * 10 + (k.entry[j] - '0');
-        else { div *= 10; frac += (k.entry[j] - '0') / div; }
-      }
-      double f = (v + frac) * mul[r];
-      if (f < 0) f = 0;
-      if (f > 4.2e9) f = 4.2e9;
-      *hz = (uint32_t)(f + 0.5);
+      *hz = parse_dec(k.entry, pw[r], 0);
       need_full = 1;
       return 1;
     }

@@ -92,15 +92,15 @@ static void tc_draw(void *ctx) {
   gfx_vline(t->x, t->y - 16, 33, T->accent_hi);
   gfx_circle(t->x, t->y, 8, t->done ? T->good : T->accent_hi);
 }
-static int solve3(double m[3][4]) {
+static int solve3(float m[3][4]) {
   for (int c = 0; c < 3; c++) {
     int pv = c;
-    for (int r = c + 1; r < 3; r++) if (fabs(m[r][c]) > fabs(m[pv][c])) pv = r;
-    if (fabs(m[pv][c]) < 1e-9) return 0;
-    for (int k = 0; k < 4; k++) { double t = m[c][k]; m[c][k] = m[pv][k]; m[pv][k] = t; }
+    for (int r = c + 1; r < 3; r++) if (fabsf(m[r][c]) > fabsf(m[pv][c])) pv = r;
+    if (fabsf(m[pv][c]) < 1e-9f) return 0;
+    for (int k = 0; k < 4; k++) { float t = m[c][k]; m[c][k] = m[pv][k]; m[pv][k] = t; }
     for (int r = 0; r < 3; r++) {
       if (r == c) continue;
-      double f = m[r][c] / m[c][c];
+      float f = m[r][c] / m[c][c];
       for (int k = 0; k < 4; k++) m[r][k] -= f * m[c][k];
     }
   }
@@ -109,7 +109,7 @@ static int solve3(double m[3][4]) {
 }
 void touch_calibrate(void) {
   static const int px[4] = {60, 740, 740, 60}, py[4] = {60, 60, 420, 420};
-  double rx[4], ry[4];
+  float rx[4], ry[4];
   tc_t t;
   while (touch_raw(&(int){0}, &(int){0}) || buttons()) delay_ms(10);
   for (t.n = 0; t.n < 4; t.n++) {
@@ -124,21 +124,22 @@ void touch_calibrate(void) {
       else cnt = 0, sx = sy = 0;
       delay_ms(5);
     }
-    rx[t.n] = (double)sx / (cnt - 3); ry[t.n] = (double)sy / (cnt - 3);
+    rx[t.n] = (float)sx / (cnt - 3); ry[t.n] = (float)sy / (cnt - 3);
     t.done = 1;
     gfx_render(t.x - 20, t.y - 20, 41, 41, tc_draw, &t);
     delay_ms(250);
   }
-  /* least squares: screen = a rx + b ry + c */
-  float res[6];
+  /* least squares: screen = a rx + b ry + c, on centred raw values (float is enough then) */
+  float res[6], mx = (rx[0] + rx[1] + rx[2] + rx[3]) / 4, my = (ry[0] + ry[1] + ry[2] + ry[3]) / 4;
   for (int axis = 0; axis < 2; axis++) {
-    double m[3][4] = {{0}};
+    float m[3][4] = {{0}};
     for (int i = 0; i < 4; i++) {
-      double v[3] = {rx[i], ry[i], 1}, s = axis ? py[i] : px[i];
+      float v[3] = {rx[i] - mx, ry[i] - my, 1}, s = (float)(axis ? py[i] : px[i]);
       for (int r = 0; r < 3; r++) { for (int c = 0; c < 3; c++) m[r][c] += v[r] * v[c]; m[r][3] += v[r] * s; }
     }
     if (!solve3(m)) { ui_status("Touch calibration failed"); need_full = 1; return; }
-    for (int k = 0; k < 3; k++) res[axis * 3 + k] = (float)m[k][3];
+    for (int k = 0; k < 3; k++) res[axis * 3 + k] = m[k][3];
+    res[axis * 3 + 2] -= res[axis * 3] * mx + res[axis * 3 + 1] * my;
   }
   /* plausibility: the corners must land within 25 pixels */
   for (int i = 0; i < 4; i++) {

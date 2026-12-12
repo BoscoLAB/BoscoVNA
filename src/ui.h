@@ -99,4 +99,5 @@ int  ui_poll(event_t *e);           /* input, non-blocking */
 void ui_redraw(void);
 void ui_status(const char *s);      /* short message in the bottom bar */
 float battery_v(void);
-const char *lang(const char *s);     /* lang.c: the shown text in the chosen language */
+const char *lang(const char *s);
+uint32_t parse_dec(const char *s, int pow10, const char **end);  /* decimal text times 10^pow10 */     /* lang.c: the shown text in the chosen language */

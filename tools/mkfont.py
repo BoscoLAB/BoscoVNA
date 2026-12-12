@@ -11,7 +11,7 @@ SPECS = [
     ('f_body',  'Inter-Medium.otf',      19, None),
     ('f_bold',  'Inter-SemiBold.otf',    19, None),
     ('f_head',  'Inter-SemiBold.otf',    24, None),
-    ('f_big',   'InterDisplay-SemiBold.otf', 40, None),
+    ('f_big',   'InterDisplay-SemiBold.otf', 40, ' .,-+:/0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghiklmnoprstuvwyz'),
     ('f_huge',  'InterDisplay-Bold.otf', 96, '0123456789.:-+ '),
 ]
 ASCII = ''.join(chr(c) for c in range(32, 127)) + '°Ωµ…↑↓←→Δäöüå'.replace('å', 'ÄÖÜß')
@@ -70,7 +70,7 @@ for name, file, size, chars in SPECS:
             if codes[c].isdigit():           # tabular figures: centre in the common advance
                 shift = (digit_adv - g['adv']) // 2
                 g['xo'] += shift; g['adv'] = digit_adv
-            if codes[c] == ' ' and chars: g['adv'] = digit_adv // 2
+            if codes[c] == ' ' and name == 'f_huge': g['adv'] = digit_adv // 2
         else:
             g = dict(w=0, h=0, xo=0, yo=0, adv=0, px=b'')
         # y offsets relative to the text top (top of the ascent)

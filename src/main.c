@@ -29,6 +29,13 @@ static void dispatch(const event_t *e) {
 
 int main(void) {
   SCB_VTOR = 0x08010000;
+  /* start clean: the bootloader may leave SysTick and its interrupts on */
+  *(volatile uint32_t *)0xE000E010u = 0;                       /* SysTick off */
+  for (int i = 0; i < 3; i++) {
+    ((volatile uint32_t *)0xE000E180u)[i] = 0xFFFFFFFFu;        /* NVIC: all off */
+    ((volatile uint32_t *)0xE000E280u)[i] = 0xFFFFFFFFu;        /* and nothing pending */
+  }
+  *(volatile uint32_t *)0xE000ED04u = (1u << 25) | (1u << 27);  /* clear pending SysTick, PendSV */
   SCB_SHCSR |= 7u << 16;            /* usage, bus and memory faults get their own handler */
   hw_clock_init();
   hw_gpio_init();
@@ -87,7 +94,9 @@ static void fault_draw(void *ctx) {
 }
 __attribute__((used)) void fault_show(uint32_t *sp) {
   char *p = strapp(fault_msg, "PC "); p = fmt_hex(p, sp[6], 8); p = strapp(p, "   LR "); p = fmt_hex(p, sp[5], 8);
-  p = strapp(p, "   CFSR "); fmt_hex(p, *(volatile uint32_t *)0xE000ED28, 8);
+  p = strapp(p, "   CFSR "); p = fmt_hex(p, *(volatile uint32_t *)0xE000ED28, 8);
+  uint32_t ipsr; __asm volatile ("mrs %0, ipsr" : "=r"(ipsr));
+  p = strapp(p, "   EXC "); fmt_int(p, (int32_t)(ipsr & 0x1FF));
   lcd_backlight(1);
   gfx_render(0, 0, LCD_W, LCD_H, fault_draw, 0);
   for (;;) {}

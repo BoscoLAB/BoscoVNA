@@ -40,9 +40,9 @@ void scr_cal_draw(void *ctx) {
   gfx_fill(0, TOP_H, SIDE_X, 480 - TOP_H, T->bg);
   char b[48], *p;
   gfx_text(20, TOP_H + 12, &f_head, T->text, AL_LEFT, "Calibration");
-  p = fmt_freq(b, cal.points ? cal.start : cfg.start, 3); p = strapp(p, "  to  ");
+  p = fmt_freq(b, cal.points ? cal.start : cfg.start, 3); p = strapp(p, lang("  to  "));
   p = fmt_freq(p, cal.points ? cal.stop : cfg.stop, 3); p = strapp(p, "    ");
-  p = fmt_int(p, cal.points ? cal.points : cfg.points); strapp(p, " points");
+  p = fmt_int(p, cal.points ? cal.points : cfg.points); strapp(p, lang(" points"));
   gfx_text(20, TOP_H + 46, &f_body, T->muted, AL_LEFT, b);
   if (cal.points && (cal.start != cfg.start || cal.stop != cfg.stop || cal.points != cfg.points))
     gfx_text(20, TOP_H + 70, &f_small, T->warn, AL_LEFT, "Sweep differs from the calibration: values are interpolated");
@@ -74,7 +74,7 @@ void scr_cal_draw(void *ctx) {
     uint32_t a, e; uint16_t n;
     int x = 16 + (s - 1) * 204, y = 352;
     gfx_round(x, y, 196, 56, 8, cfg.cal_slot == s ? T->accent_dark : T->panel);
-    p = strapp(b, "SLOT "); fmt_int(p, s);
+    p = strapp(b, lang("SLOT ")); fmt_int(p, s);
     gfx_text(x + 12, y + 6, &f_small, T->muted, AL_LEFT, b);
     if (cal_slot_info(s, &a, &e, &n)) {
       p = fmt_freq(b, a, 1); p = strapp(p, " " CH_RIGHT " "); fmt_freq(p, e, 1);
@@ -138,7 +138,7 @@ static const char *v_state(void) {
 static const char *v_off(void) { return "no correction"; }
 static const menu_t m_cal = {"CAL", 5, {
   {"NEW", 0, a_new, 0}, {"APPLY", v_state, a_apply, 1}, {"SAVE", 0, a_save_menu, 0},
-  {"LOAD", 0, a_load_menu, 0}, {"OFF", v_off, a_off, 0}}};
+  {"RECALL", 0, a_load_menu, 0}, {"OFF", v_off, a_off, 0}}};
 
 void scr_cal_enter(void) { menu_set(&m_cal); }
 
@@ -161,7 +161,7 @@ static void wz_draw(void *ctx) {
   wz_t *w = ctx;
   gfx_round(WZ_X, WZ_Y, WZ_W, WZ_H, 12, T->panel);
   gfx_frame(WZ_X, WZ_Y, WZ_W, WZ_H, 1, T->line);
-  char b[24], *p = strapp(b, "Step "); p = fmt_int(p, w->k + 1); p = strapp(p, " of "); fmt_int(p, w->n);
+  char b[24], *p = strapp(b, lang("Step ")); p = fmt_int(p, w->k + 1); p = strapp(p, lang(" of ")); fmt_int(p, w->n);
   gfx_text(WZ_X + 20, WZ_Y + 16, &f_small, T->muted, AL_LEFT, b);
   gfx_text(WZ_X + 20, WZ_Y + 44, &f_big, T->text, AL_LEFT, std_names[w->step]);
   gfx_text(WZ_X + 20, WZ_Y + 104, &f_body, T->muted, AL_LEFT, std_help[w->step]);

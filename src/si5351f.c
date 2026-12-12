@@ -56,6 +56,8 @@ void si5351f_set_offset(int32_t hz) { if_offset = hz; cur_band = 0; cur_freq = 0
 int32_t si5351f_get_offset(void) { return if_offset; }
 
 static void wr(uint8_t reg, uint8_t v) { si5351f_i2c_write(reg, &v, 1); }
+uint8_t si5351f_oe = 0xF8;              /* register 3: CLK0 and CLK1 on (0xFA: CLK1 off) */
+void si5351f_outputs(uint8_t oe) { si5351f_oe = oe; wr(3, oe); }
 
 void si5351f_init(void) {
   static const uint8_t pd[3] = {0x80, 0x80, 0x80};
@@ -173,7 +175,7 @@ int si5351f_set_frequency(uint32_t freq, uint8_t drive) {
     sb = 3;
   }
   if (cur_band != band) {
-    wr(3, 0xF8);                                       /* outputs on */
+    wr(3, si5351f_oe);                                 /* outputs on */
     si5351f_delay_hook(9000);
     wr(177, 0xAC);
     cur_band = (uint8_t)band;

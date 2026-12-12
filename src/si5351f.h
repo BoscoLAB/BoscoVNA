@@ -10,3 +10,4 @@ int  si5351f_set_frequency(uint32_t freq, uint8_t drive);
 void si5351f_init(void);
 void si5351f_set_offset(int32_t hz);
 int32_t si5351f_get_offset(void);
+void si5351f_outputs(uint8_t oe);                    /* register 3, kept across band changes */

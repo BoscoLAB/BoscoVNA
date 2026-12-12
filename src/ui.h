@@ -7,7 +7,7 @@
 #include "gfx.h"
 #include "vna.h"
 
-#define BOSCOVNA_VERSION "0.2"
+#define BOSCOVNA_VERSION "0.3"
 
 /* layout, landscape 800 x 480 */
 #define TOP_H    40
@@ -20,8 +20,8 @@
 #define PLOT_W   SIDE_X
 #define PLOT_H   (BOT_Y - TOP_H)
 
-#define TAB_W 110
-enum { TAB_VNA, TAB_ANT, TAB_CAL, TAB_SETUP, TAB_COUNT };
+enum { TAB_VNA, TAB_ANT, TAB_CABLE, TAB_SA, TAB_CAL, TAB_SETUP, TAB_COUNT };
+int  ui_tab_at(int x);             /* tab under x in the top bar, -1 none */
 
 /* events */
 enum { EV_NONE, EV_TOUCH_DOWN, EV_TOUCH_MOVE, EV_TOUCH_UP, EV_KEY_UP, EV_KEY_DOWN, EV_KEY_PUSH, EV_KEY_PUSH_LONG };
@@ -71,6 +71,17 @@ void scr_ant_leave(void);
 void scr_ant_draw(void *ctx);
 void scr_ant_event(const event_t *e);
 void scr_ant_sweep_done(void);
+void scr_cable_enter(void);
+void scr_cable_leave(void);
+void scr_cable_draw(void *ctx);
+void scr_cable_event(const event_t *e);
+void scr_cable_sweep_done(void);
+void scr_sa_enter(void);
+void scr_sa_leave(void);
+void scr_sa_draw(void *ctx);
+void scr_sa_bottom(void *ctx);
+void scr_sa_event(const event_t *e);
+int  scr_sa_step(void);
 void scr_cal_enter(void);
 void scr_cal_draw(void *ctx);
 void scr_cal_event(const event_t *e);
@@ -88,3 +99,4 @@ int  ui_poll(event_t *e);           /* input, non-blocking */
 void ui_redraw(void);
 void ui_status(const char *s);      /* short message in the bottom bar */
 float battery_v(void);
+const char *lang(const char *s);     /* lang.c: the shown text in the chosen language */

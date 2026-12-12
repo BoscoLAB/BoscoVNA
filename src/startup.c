@@ -16,8 +16,11 @@ __attribute__((naked)) void Reset_Handler(void) {
 __attribute__((naked)) void Default_Handler(void) {
   __asm volatile ("tst lr, #4\n ite eq\n mrseq r0, msp\n mrsne r0, psp\n ldr r1, =_estack\n sub r1, r1, #0x400\n msr msp, r1\n b fault_show");
 }
+void OTG_FS_IRQHandler(void) __attribute__((weak, alias("Default_Handler")));
 __attribute__((section(".isr_vector"), used))
 const void *const vectors[16 + 81] = {
   &_estack, (void *)Reset_Handler,
-  [2 ... 96] = (void *)Default_Handler,
+  [2 ... 82] = (void *)Default_Handler,
+  [16 + 67] = (void *)OTG_FS_IRQHandler,
+  [84 ... 96] = (void *)Default_Handler,
 };

@@ -133,7 +133,7 @@ static void chips(void) {
     char b[32], *p = b;
     *p++ = (char)('1' + t); *p++ = ' ';
     if (tr->on) { p = strapp(p, tr->ch == CH_S21 ? "S21 " : "S11 "); p = strapp(p, fmt_names[tr->fmt]); }
-    else p = strapp(p, "off");
+    else p = strapp(p, lang("off"));
     int w = gfx_text_width(&f_small, b) + 30;
     color_t c = T->trace[t];
     gfx_round(x, y, w, CHIP_H, 13, t == cfg.active ? T->panel2 : T->bg);
@@ -355,7 +355,7 @@ void scr_vna_bottom(void *ctx) {
 
 /* ---------------- menus ---------------- */
 static char vbuf[8][32];
-static const char *v_trace(void) { char *p = vbuf[0]; *p++ = (char)('1' + cfg.active); *p++ = ' '; strapp(p, cfg.tr[cfg.active].on ? "on" : "off"); return vbuf[0]; }
+static const char *v_trace(void) { char *p = vbuf[0]; *p++ = (char)('1' + cfg.active); *p++ = ' '; strapp(p, lang(cfg.tr[cfg.active].on ? "on" : "off")); return vbuf[0]; }
 static const char *v_format(void) { return fmt_names[cfg.tr[cfg.active].fmt]; }
 static const char *v_channel(void) { return cfg.tr[cfg.active].ch == CH_S21 ? "S21  PORT 2" : "S11  PORT 1"; }
 static const char *v_scale(void) {
@@ -414,7 +414,7 @@ static char tlab[4][24];
 static const char *v_t(int t) {
   const trace_t *tr = &cfg.tr[t];
   char *p = tlab[t];
-  if (!tr->on) { strapp(p, "off"); return tlab[t]; }
+  if (!tr->on) { strapp(p, lang("off")); return tlab[t]; }
   p = strapp(p, tr->ch == CH_S21 ? "S21 " : "S11 "); strapp(p, fmt_names[tr->fmt]);
   return tlab[t];
 }
@@ -600,7 +600,7 @@ void scr_vna_event(const event_t *e) {
         for (int t = 0; t < NTRACES; t++) {
           char b[32], *p = b; *p++ = (char)('1' + t); *p++ = ' ';
           if (cfg.tr[t].on) { p = strapp(p, cfg.tr[t].ch == CH_S21 ? "S21 " : "S11 "); p = strapp(p, fmt_names[cfg.tr[t].fmt]); }
-          else p = strapp(p, "off");
+          else p = strapp(p, lang("off"));
           int w = gfx_text_width(&f_small, b) + 30;
           if (e->x >= x && e->x < x + w) { cfg.active = (uint8_t)t; redraw_all(); return; }
           x += w + 6;

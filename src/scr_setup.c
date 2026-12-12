@@ -6,6 +6,7 @@
 #include <math.h>
 #include "ui.h"
 #include "hw.h"
+#include "usb.h"
 
 static int page;                   /* 0 device, 1 about */
 static uint32_t reset_armed;
@@ -59,6 +60,7 @@ void scr_setup_draw(void *ctx) {
   row(28, 282, "Battery", b, T->text);
   row(28, 308, "Range", "10 kHz to 1.5 GHz", T->text);
   row(28, 334, "Touch", cfg.touch_ok ? "calibrated" : "not calibrated", cfg.touch_ok ? T->good : T->warn);
+  row(28, 360, "USB", usb_connected() ? "connected" : "waiting", usb_connected() ? T->good : T->muted);
 
   ui_card(322, 52, 298, 416, T->panel);
   gfx_text(338, 64, &f_bold, T->text, AL_LEFT, "Controls");
@@ -83,7 +85,7 @@ static void tc_draw(void *ctx) {
   tc_t *t = ctx;
   gfx_fill(0, 0, LCD_W, LCD_H, T->bg);
   gfx_text(400, 200, &f_head, T->text, AL_CENTER, "Touch calibration");
-  char b[40], *p = strapp(b, "Touch the centre of the cross  ("); p = fmt_int(p, t->n + 1); strapp(p, " of 4)");
+  char b[40], *p = strapp(b, lang("Touch the centre of the cross  (")); p = fmt_int(p, t->n + 1); strapp(p, lang(" of 4)"));
   gfx_text(400, 240, &f_body, T->muted, AL_CENTER, b);
   gfx_text(400, 270, &f_small, T->faint, AL_CENTER, "Press the rocker to cancel");
   gfx_hline(t->x - 16, t->y, 33, T->accent_hi);
@@ -170,9 +172,11 @@ static void a_reset(int i) {
   } else reset_armed = now_ms();
 }
 static const char *v_savev(void) { return "settings to flash"; }
-static const menu_t m_setup = {"SETUP", 6, {
+static const char *v_lang(void) { return cfg.lang ? "Deutsch" : "English"; }
+static void a_lang(int i) { (void)i; cfg.lang = !cfg.lang; need_full = 1; }
+static const menu_t m_setup = {"SETUP", 7, {
   {"TOUCH CAL", 0, a_touch, 0}, {"SCREEN", v_flip, a_flip, 0}, {"SPEED", v_speed, a_speed, 0},
-  {"SAVE", v_savev, a_save, 1}, {"RESET", v_reset, a_reset, 0}, {"PAGE", v_page, a_page, 0}}};
+  {"SAVE", v_savev, a_save, 1}, {"RESET", v_reset, a_reset, 0}, {"PAGE", v_page, a_page, 0}, {"LANGUAGE", v_lang, a_lang, 0}}};
 
 void scr_setup_enter(void) { page = 0; menu_set(&m_setup); }
 void scr_setup_event(const event_t *e) {

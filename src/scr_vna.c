@@ -197,7 +197,12 @@ static void rect_chart(void) {
       if (!MK_ON(m) || cfg.mk[m] >= n) continue;
       float mx = px_x(cfg.mk[m]), my = CY(t, cfg.mk[m], 0);
       gfx_tri((int)mx, (int)my - 9, 6, 1, m == cfg.mk_act ? T->marker : T->trace[t]);
-      if (t == cfg.active) { char b[2] = {(char)('1' + m), 0}; gfx_text((int)mx, (int)my - 34, &f_small, m == cfg.mk_act ? T->marker : T->muted, AL_CENTER, b); }
+      if (t == cfg.active) {
+        char b[2] = {(char)('1' + m), 0};
+        int ly = (int)my - 22;
+        if (ly < G.ry + 2) ly = G.ry + 2;
+        gfx_text((int)mx + 9, ly, &f_small, m == cfg.mk_act ? T->marker : T->muted, AL_LEFT, b);
+      }
     }
   }
 }

@@ -216,7 +216,7 @@ void rf_set_freq(uint32_t hz) {
   if (s > settle) settle = s;
 }
 
-void rf_select(int port2) {
+__attribute__((noinline)) void rf_select(int port2) {
   if (port2 == aic_port) return;
   aic_select(port2);
   if (settle < 144) settle = 144;                /* the codec filters settle on the new input */

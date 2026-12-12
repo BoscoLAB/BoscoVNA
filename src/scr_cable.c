@@ -117,7 +117,7 @@ void scr_cable_draw(void *ctx) {
     p = fmt_float(b, dist(peak), dist(peak) < 10 ? 2 : 1); strapp(p, " m");
     card(12, "Largest reflection at", b, T->accent_hi);
     p = fmt_float(b, dist(i), dist(i) < 10 ? 2 : 1); p = strapp(p, " m   ");
-    if (cfg.tdr_view) { p = strapp(p, CH_RIGHT " "); fmt_float(p, imp[i], 2); }
+    if (cfg.tdr_view) { fmt_float(p, imp[i], 2); }
     else { float z = zval(i); if (z > 999) strapp(p, ">999 " CH_OHM); else { p = fmt_float(p, z, 0); strapp(p, " " CH_OHM); } }
     card(216, cursor >= 0 ? "Cursor" : "At the reflection", b, T->text);
   } else {

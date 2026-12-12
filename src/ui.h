@@ -81,6 +81,7 @@ void touch_calibrate(void);
 int  cal_wizard(int s11_only);     /* guided OPEN, SHORT, LOAD (and THRU); 1 = done */
 void splash(void);
 void scr_vna_sweep_done(void);
+void scr_vna_prepare(void);
 void ui_top(void *ctx);
 void ui_set_tab(int t);
 int  ui_poll(event_t *e);           /* input, non-blocking */

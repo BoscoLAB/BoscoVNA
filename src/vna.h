@@ -6,9 +6,11 @@
 #include <stdint.h>
 #include "rf.h"
 
-#define MAX_POINTS 401
+#define MAX_POINTS 801
+#define NMARKERS 4
 #define NTRACES 4
 #define NSLOTS 3
+#define marker_idx() (cfg.mk[cfg.mk_act])
 
 enum { CH_S11, CH_S21 };
 enum { FMT_LOGMAG, FMT_PHASE, FMT_SWR, FMT_SMITH, FMT_RX, FMT_Z, FMT_COUNT };
@@ -28,8 +30,17 @@ typedef struct {
   uint32_t start, stop;
   uint16_t points, band;
   trace_t tr[NTRACES];
-  uint8_t active, marker_on;
-  uint16_t marker;                /* point index */
+  uint8_t active;
+  uint8_t mk_on;                  /* bit per marker */
+  uint8_t mk_act;                 /* active marker 0..3 */
+  uint8_t mk_delta;               /* readout relative to marker 1 */
+  uint16_t mk[NMARKERS];          /* point index */
+  uint8_t lang;                   /* 0 English, 1 Deutsch */
+  uint8_t cable_type, cable_len, tdr_view;
+  float vf;                       /* velocity factor of the cable */
+  uint32_t sa_start, sa_stop;
+  uint8_t sa_rbw, sa_hold, usb_on, spare;
+  float sa_ref, sa_ofs;           /* top of the screen in dB, level offset in dB */
   uint32_t crc;
 } config_t;
 
@@ -40,6 +51,9 @@ typedef struct {
   cf_t ed[MAX_POINTS], es[MAX_POINTS], er[MAX_POINTS], et[MAX_POINTS], ex[MAX_POINTS];
 } cal_t;
 
+#define SCRATCH_WORDS 3300
+extern uint32_t scratch[SCRATCH_WORDS];   /* shared by the screens: only one is shown at a time */
+int vna_valid_points(int ch);
 extern config_t cfg;
 extern cal_t cal;                 /* the error terms in use (or being made) */
 extern cf_t s11[MAX_POINTS], s21[MAX_POINTS];
@@ -54,6 +68,8 @@ void vna_init(void);
 void vna_set_range(uint32_t start, uint32_t stop);
 void vna_set_points(int n);
 int  vna_step(void);              /* measure one point; returns 1 when a sweep finished */
+int  vna_measure_range(uint32_t start, uint32_t stop, int points, int ch, cf_t *out, uint32_t samples_n);  /* blocking, corrected (USB) */
+void vna_restart(void);
 int  vna_needs_s21(void);
 int  vna_cal_state(void);         /* 0 none, 1 applied, 2 applied but interpolated, 3 range outside */
 

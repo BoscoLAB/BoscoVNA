@@ -6,7 +6,7 @@
 #include "gfx.h"
 #include "hw.h"
 
-#define STRIP_H 24
+#define STRIP_H 16
 static color_t strip[LCD_W * STRIP_H];
 static int cx0, cy0, cx1, cy1;            /* clip, absolute, exclusive end */
 static int sx, sy, sw;                    /* strip origin and width (buffer stride) */
@@ -164,18 +164,41 @@ void gfx_tri(int x, int y, int s, int dir, color_t c) {
   }
 }
 
+const char *(*gfx_translate)(const char *s);
+
+/* next character: plain bytes, or UTF-8 for the few non-ASCII letters the fonts have */
+static uint8_t next_ch(const char **ps) {
+  const uint8_t *p = (const uint8_t *)*ps;
+  uint8_t c = *p++;
+  if (c == 0xC3) {
+    uint8_t d = *p++;
+    switch (d) {
+      case 0xA4: c = 136; break; case 0xB6: c = 137; break; case 0xBC: c = 138; break;
+      case 0x84: c = 139; break; case 0x96: c = 140; break; case 0x9C: c = 141; break;
+      case 0x9F: c = 142; break; default: c = '?'; break;
+    }
+  } else if (c == 0xCE && *p == 0x94) { p++; c = 135; }          /* Delta */
+  else if (c == 0xC2 && *p == 0xB0) { p++; c = 127; }            /* degree */
+  else if (c == 0xCE && *p == 0xA9) { p++; c = 128; }            /* Ohm */
+  *ps = (const char *)p;
+  return c;
+}
+
 int gfx_text_width(const font_t *f, const char *s) {
+  if (gfx_translate) s = gfx_translate(s);
   int w = 0;
-  for (; *s; s++) { uint8_t ch = (uint8_t)*s; if (ch >= f->first && ch <= f->last) w += f->g[ch - f->first].adv; }
+  while (*s) { uint8_t ch = next_ch(&s); if (ch >= f->first && ch <= f->last) w += f->g[ch - f->first].adv; }
   return w;
 }
 int gfx_text(int x, int y, const font_t *f, color_t c, int align, const char *s) {
-  int w = gfx_text_width(f, s);
+  if (gfx_translate) s = gfx_translate(s);
+  int w = 0;
+  for (const char *q = s; *q;) { uint8_t ch = next_ch(&q); if (ch >= f->first && ch <= f->last) w += f->g[ch - f->first].adv; }
   if (align == AL_CENTER) x -= w / 2;
   else if (align == AL_RIGHT) x -= w;
   if (y + f->height + 8 < cy0 || y - 8 > cy1) return w;
-  for (; *s; s++) {
-    uint8_t ch = (uint8_t)*s;
+  while (*s) {
+    uint8_t ch = next_ch(&s);
     if (ch < f->first || ch > f->last) continue;
     const glyph_t *g = &f->g[ch - f->first];
     int gx = x + g->xo, gy = y + g->yo, gw = g->w, gh = g->h;

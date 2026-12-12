@@ -52,7 +52,20 @@ static inline cf_t cdiv(cf_t a, cf_t b) {
   if (d < 1e-30f) return cx(0, 0);
   return cx((a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d);
 }
-static inline cf_t clerp(cf_t a, cf_t b, float t) { return cx(a.re + (b.re - a.re) * t, a.im + (b.im - a.im) * t); }
+/* between two calibration points: magnitude and phase separately, so that a term whose phase
+   turns quickly (long cables, high frequencies) does not shrink in the middle */
+static cf_t clerp(cf_t a, cf_t b, float t) {
+  if (t < 1e-4f) return a;
+  float ma = sqrtf(a.re * a.re + a.im * a.im), mb = sqrtf(b.re * b.re + b.im * b.im);
+  if (ma < 1e-9f || mb < 1e-9f) return cx(a.re + (b.re - a.re) * t, a.im + (b.im - a.im) * t);
+  float pa = atan2f(a.im, a.re), pb = atan2f(b.im, b.re), d = pb - pa;
+  if (d > 3.14159265f) d -= 6.2831853f;
+  if (d < -3.14159265f) d += 6.2831853f;
+  float m = ma + (mb - ma) * t, p = pa + d * t;
+  return cx(m * cosf(p), m * sinf(p));
+}
+/* above 280 MHz the Si5351 works on harmonics: weaker signal, so measure longer */
+static uint32_t nsamples(uint32_t n, uint32_t f) { return f > 280000000u ? 2 * n : n; }
 
 float c_abs(cf_t z) { return sqrtf(z.re * z.re + z.im * z.im); }
 float to_db(cf_t z) { float m = z.re * z.re + z.im * z.im; return m < 1e-20f ? -200.0f : 10.0f * log10f(m); }
@@ -186,7 +199,7 @@ int vna_step(void) {
   if (sweep_pos == 0) rf_select(pass);
   rf_set_freq(vna_freq(sweep_pos));
   rf_result_t r;
-  rf_measure(&r, samples[cfg.speed < 3 ? cfg.speed : 1]);
+  rf_measure(&r, nsamples(samples[cfg.speed < 3 ? cfg.speed : 1], vna_freq(sweep_pos)));
   uint32_t f = vna_freq(sweep_pos);
   int done = 0;
   if (pass == 0) s11[sweep_pos] = corr11(f, r.s);
@@ -250,7 +263,7 @@ int cal_measure(int step, void (*progress)(int i, int n)) {
     uint32_t f = cal.start + (uint32_t)(((uint64_t)(cal.stop - cal.start) * (uint32_t)i) / (uint32_t)(cal.points - 1));
     rf_set_freq(f);
     rf_result_t r;
-    if (!rf_measure(&r, n)) ok = 0;
+    if (!rf_measure(&r, nsamples(n, f))) ok = 0;
     switch (step) {
       case CAL_OPEN:  cal.er[i] = r.s; break;    /* raw values, solved in cal_finish() */
       case CAL_SHORT: cal.es[i] = r.s; break;

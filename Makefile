@@ -8,7 +8,7 @@ CFLAGS  = -mcpu=cortex-m3 -mthumb -O2 -ffunction-sections -fdata-sections -fno-s
           -Wall -Wextra -std=gnu11 -Isrc
 LDFLAGS = -T src/link.ld -nostartfiles -Wl,--gc-sections -specs=nano.specs -specs=nosys.specs
 SRCS    = $(wildcard src/*.c)
-VERSION = 0.3.4
+VERSION = 0.3.5
 OUT     = build/BoscoVNA-$(VERSION)
 
 all: $(OUT).bin

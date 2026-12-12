@@ -45,7 +45,7 @@ int main(void) {
   need_full = 1;
   if (!(rf_flags & RF_SI5351_FOUND)) ui_status("Si5351 not found");
   else if (!(rf_flags & RF_CODEC_FOUND)) ui_status("Codec not found");
-  else if (!cfg.touch_ok) ui_status("Tip: SETUP, TOUCH CAL");
+  else if (!cfg.touch_ok) ui_status("Touch not calibrated yet, see SETUP");
   uint32_t last_bottom = 0, last_top = now_ms();
   for (;;) {
     event_t e;

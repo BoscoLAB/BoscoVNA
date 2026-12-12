@@ -30,9 +30,9 @@ static void progress(int i, int n) {
 }
 
 /* ---------------- screen ---------------- */
-#define CARD_Y 120
+#define CARD_Y 136
 #define CARD_W 112
-#define CARD_H 150
+#define CARD_H 140
 static int card_x(int k) { return 16 + k * (CARD_W + 8); }
 
 void scr_cal_draw(void *ctx) {
@@ -54,20 +54,20 @@ void scr_cal_draw(void *ctx) {
     gfx_text(x + CARD_W / 2, CARD_Y + 14, &f_bold, T->text, AL_CENTER, std_names[k]);
     gfx_text(x + CARD_W / 2, CARD_Y + 40, &f_small, T->faint, AL_CENTER, k < 3 ? "PORT 1" : "PORT 1 + 2");
     /* state symbol */
-    int cx = x + CARD_W / 2, cy = CARD_Y + 92;
+    int cx = x + CARD_W / 2, cy = CARD_Y + 86;
     if (act) gfx_text(cx, cy - 12, &f_body, T->accent, AL_CENTER, CH_ELLIPSIS);
     else if (done) {
       gfx_disc(cx, cy, 18, T->accent);
       gfx_line2(cx - 8, cy, cx - 2, cy + 7, T->on_accent);
       gfx_line2(cx - 2, cy + 7, cx + 9, cy - 7, T->on_accent);
     } else gfx_circle(cx, cy, 18, T->grid2);
-    gfx_text(cx, CARD_Y + 120, &f_small, done ? T->accent : T->muted, AL_CENTER, done ? "measured" : k < 3 ? "tap to measure" : "optional");
+    gfx_text(cx, CARD_Y + 112, &f_small, done ? T->accent : T->muted, AL_CENTER, done ? "measured" : k < 3 ? "tap to measure" : "optional");
   }
   const char *hint = busy_step >= 0 ? std_help[busy_step] :
     (cal.done & 7) == 7 ? "Tap APPLY to use it, then SAVE it to a slot" :
     "Connect each standard and tap its card.";
-  gfx_text(20, CARD_Y + CARD_H + 16, &f_body, busy_step >= 0 ? T->text : T->muted, AL_LEFT, hint);
-  gfx_text(20, CARD_Y + CARD_H + 44, &f_small, T->faint, AL_LEFT, "OPEN, SHORT and LOAD correct S11. THRU (and ISOLATION) correct S21.");
+  gfx_text(20, CARD_Y + CARD_H + 12, &f_body, busy_step >= 0 ? T->text : T->muted, AL_LEFT, hint);
+  gfx_text(20, CARD_Y + CARD_H + 40, &f_small, T->faint, AL_LEFT, "OPEN, SHORT and LOAD correct S11. THRU (and ISOLATION) correct S21.");
 
   /* slots */
   for (int s = 1; s <= NSLOTS; s++) {

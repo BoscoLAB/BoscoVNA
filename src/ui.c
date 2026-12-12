@@ -11,6 +11,8 @@ uint8_t tab = TAB_VNA;
 uint8_t need_full = 1, need_plot, need_side, need_bottom, need_top;
 static char status_msg[48];
 static uint32_t status_until;
+static uint8_t need_toast;
+static int toast_x, toast_w;
 
 /* ---------------- formatting ---------------- */
 char *strapp(char *b, const char *s) { while (*s) *b++ = *s++; *b = 0; return b; }
@@ -128,7 +130,9 @@ float battery_v(void) { return (float)bat_pin_mv() * 2.0f / 1000.0f; }
 void ui_status(const char *s) {
   strncpy(status_msg, s, sizeof status_msg - 1);
   status_until = now_ms() + 2500;
-  need_top = 1;
+  toast_w = gfx_text_width(&f_body, status_msg) + 48;
+  toast_x = (SIDE_X - toast_w) / 2;
+  need_toast = 1;
 }
 
 void ui_top(void *ctx) {
@@ -165,8 +169,16 @@ void ui_top(void *ctx) {
     gfx_round(hx, 9, 60, 22, 11, HEX(0x4A1A16));
     gfx_text(hx + 30, 11, &f_small, T->bad, AL_CENTER, "HOLD");
   }
-  if (status_msg[0] && now_ms() < status_until)
-    gfx_text(6 + TAB_COUNT * (TAB_W + 4) + 8, 11, &f_small, T->warn, AL_LEFT, status_msg);
+}
+
+/* short messages: a toast above the bottom of the main area */
+#define TOAST_Y 384
+static void toast_draw(void *ctx) {
+  (void)ctx;
+  gfx_fill(toast_x, TOAST_Y, toast_w, 40, T->bg);
+  gfx_round(toast_x, TOAST_Y, toast_w, 40, 20, T->panel2);
+  gfx_frame(toast_x + 18, TOAST_Y + 39, toast_w - 36, 1, 1, T->accent);
+  gfx_text(toast_x + toast_w / 2, TOAST_Y + 10, &f_body, T->text, AL_CENTER, status_msg);
 }
 
 /* ---------------- input ---------------- */
@@ -178,7 +190,7 @@ static uint8_t klong;
 
 int ui_poll(event_t *e) {
   e->type = EV_NONE;
-  if (status_msg[0] && now_ms() >= status_until) { status_msg[0] = 0; need_top = 1; }
+  if (status_msg[0] && now_ms() >= status_until) { status_msg[0] = 0; need_plot = need_bottom = 1; }
   /* keys */
   int k = buttons();
   uint32_t now = now_ms();
@@ -315,7 +327,8 @@ void ui_redraw(void) {
   if (need_plot) {
     if (tab == TAB_VNA) gfx_render(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, main_area, 0);
     else gfx_render(0, TOP_H, SIDE_X, 480 - TOP_H, main_area, 0);
-    need_plot = 0;
+    need_plot = 0; need_toast |= status_msg[0] != 0;
   }
-  if (need_bottom) { if (tab == TAB_VNA) gfx_render(0, BOT_Y, SIDE_X, BOT_H, scr_vna_bottom, 0); need_bottom = 0; }
+  if (need_bottom) { if (tab == TAB_VNA) gfx_render(0, BOT_Y, SIDE_X, BOT_H, scr_vna_bottom, 0); need_bottom = 0; need_toast |= status_msg[0] != 0; }
+  if (need_toast) { if (status_msg[0]) gfx_render(toast_x, TOAST_Y, toast_w, 40, toast_draw, 0); need_toast = 0; }
 }

@@ -123,7 +123,18 @@ int side_touch(int x, int y) {
 }
 
 /* ---------------- top bar ---------------- */
-static const char *tab_names[TAB_COUNT] = {"VNA", "ANTENNA", "CAL", "SETUP"};
+static const char *tab_names[TAB_COUNT] = {"VNA", "ANTENNA", "CABLE", "SPECTRUM", "CAL", "SETUP"};
+static int16_t tab_x[TAB_COUNT + 1];
+static void tab_layout(void) {
+  int x = 4;
+  for (int i = 0; i < TAB_COUNT; i++) { tab_x[i] = (int16_t)x; x += gfx_text_width(&f_bold, tab_names[i]) + 22; }
+  tab_x[TAB_COUNT] = (int16_t)x;
+}
+int ui_tab_at(int x) {
+  tab_layout();
+  for (int i = 0; i < TAB_COUNT; i++) if (x >= tab_x[i] && x < tab_x[i + 1]) return i;
+  return -1;
+}
 
 float battery_v(void) {
   static uint32_t t; static float v;
@@ -143,10 +154,11 @@ void ui_top(void *ctx) {
   (void)ctx;
   gfx_fill(0, 0, LCD_W, TOP_H, T->panel);
   gfx_hline(0, TOP_H - 1, LCD_W, T->line);
+  tab_layout();
   for (int i = 0; i < TAB_COUNT; i++) {
-    int x = 6 + i * (TAB_W + 4);
-    if (i == tab) gfx_round(x, 5, TAB_W, TOP_H - 10, 8, T->accent);
-    gfx_text(x + TAB_W / 2, 9, &f_bold, i == tab ? T->on_accent : T->muted, AL_CENTER, tab_names[i]);
+    int x = tab_x[i], w = tab_x[i + 1] - x - 2;
+    if (i == tab) gfx_round(x, 5, w, TOP_H - 10, 8, T->accent);
+    gfx_text(x + w / 2, 9, &f_bold, i == tab ? T->on_accent : T->muted, AL_CENTER, tab_names[i]);
   }
   /* battery */
   char b[16];
@@ -305,10 +317,14 @@ int keypad_freq(const char *title, uint32_t *hz) {
 void ui_set_tab(int t) {
   if (t == tab) return;
   if (tab == TAB_ANT) scr_ant_leave();
+  if (tab == TAB_CABLE) scr_cable_leave();
+  if (tab == TAB_SA) scr_sa_leave();
   tab = (uint8_t)t;
   switch (tab) {
     case TAB_VNA: scr_vna_enter(); break;
     case TAB_ANT: scr_ant_enter(); break;
+    case TAB_CABLE: scr_cable_enter(); break;
+    case TAB_SA: scr_sa_enter(); break;
     case TAB_CAL: scr_cal_enter(); break;
     default: scr_setup_enter(); break;
   }
@@ -319,6 +335,8 @@ static void main_area(void *ctx) {
   switch (tab) {
     case TAB_VNA: scr_vna_draw_plot(ctx); break;
     case TAB_ANT: scr_ant_draw(ctx); break;
+    case TAB_CABLE: scr_cable_draw(ctx); break;
+    case TAB_SA: scr_sa_draw(ctx); break;
     case TAB_CAL: scr_cal_draw(ctx); break;
     default: scr_setup_draw(ctx); break;
   }
@@ -330,9 +348,14 @@ void ui_redraw(void) {
   if (need_side) { gfx_render(SIDE_X, TOP_H, SIDE_W, 480 - TOP_H, side_draw, 0); need_side = 0; }
   if (need_plot) {
     if (tab == TAB_VNA) { scr_vna_prepare(); gfx_render(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, main_area, 0); }
+    else if (tab == TAB_SA) gfx_render(0, TOP_H, SIDE_X, BOT_Y - TOP_H, main_area, 0);
     else gfx_render(0, TOP_H, SIDE_X, 480 - TOP_H, main_area, 0);
     need_plot = 0; need_toast |= status_msg[0] != 0;
   }
-  if (need_bottom) { if (tab == TAB_VNA) gfx_render(0, BOT_Y, SIDE_X, BOT_H, scr_vna_bottom, 0); need_bottom = 0; need_toast |= status_msg[0] != 0; }
+  if (need_bottom) {
+    if (tab == TAB_VNA) gfx_render(0, BOT_Y, SIDE_X, BOT_H, scr_vna_bottom, 0);
+    else if (tab == TAB_SA) gfx_render(0, BOT_Y, SIDE_X, BOT_H, scr_sa_bottom, 0);
+    need_bottom = 0; need_toast |= status_msg[0] != 0;
+  }
   if (need_toast) { if (status_msg[0]) gfx_render(toast_x, TOAST_Y, toast_w, 40, toast_draw, 0); need_toast = 0; }
 }

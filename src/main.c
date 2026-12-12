@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "ui.h"
 #include "hw.h"
+#include "usb.h"
 
 #define SCB_VTOR (*(volatile uint32_t *)0xE000ED08)
 #define SCB_CCR  (*(volatile uint32_t *)0xE000ED14)
@@ -12,13 +13,15 @@
 
 static void dispatch(const event_t *e) {
   if (e->type == EV_TOUCH_DOWN && e->y < TOP_H) {
-    int t = (e->x - 6) / (TAB_W + 4);
-    if (t >= 0 && t < TAB_COUNT) ui_set_tab(t);
+    int t = ui_tab_at(e->x);
+    if (t >= 0) ui_set_tab(t);
     return;
   }
   switch (tab) {
     case TAB_VNA: scr_vna_event(e); break;
     case TAB_ANT: scr_ant_event(e); break;
+    case TAB_CABLE: scr_cable_event(e); break;
+    case TAB_SA: scr_sa_event(e); break;
     case TAB_CAL: scr_cal_event(e); break;
     default: scr_setup_event(e); break;
   }
@@ -32,6 +35,7 @@ int main(void) {
   time_init();
   flash2_recover();
   vna_init();
+  gfx_translate = lang;
   lcd_init();
   lcd_set_flip(cfg.flip);
   splash();
@@ -40,6 +44,7 @@ int main(void) {
   touch_init();
   bat_init();
   rf_flags = rf_init();
+  if (cfg.usb_on) usb_init();
   while (now_ms() - t0 < 1800) {}
   scr_vna_enter();
   need_full = 1;
@@ -50,15 +55,22 @@ int main(void) {
   for (;;) {
     event_t e;
     while (ui_poll(&e)) dispatch(&e);
-    if (vna_step()) {
-      if (tab == TAB_ANT) scr_ant_sweep_done(); else scr_vna_sweep_done();
+    usb_poll();
+    if (tab == TAB_SA) {
+      if (scr_sa_step()) need_plot = 1;
+    } else if (vna_step()) {
+      if (tab == TAB_ANT) scr_ant_sweep_done();
+      else if (tab == TAB_CABLE) scr_cable_sweep_done();
+      else scr_vna_sweep_done();
       need_plot = 1; need_bottom = 1;
       if (tab == TAB_VNA && menu_cur()) need_side = 1;
     }
     uint32_t now = now_ms();
-    if (tab == TAB_VNA && now - last_bottom > 250) { need_bottom = 1; last_bottom = now; }
-    static uint32_t last_live; static uint16_t live_pos;
-    if (tab == TAB_VNA && !sweep_hold && sweep_pos != live_pos && now - last_live > 600) { need_plot = 1; last_live = now; live_pos = sweep_pos; }
+    int has_bottom = tab == TAB_VNA || tab == TAB_SA;
+    if (has_bottom && now - last_bottom > 250) { need_bottom = 1; last_bottom = now; }
+    static uint32_t last_live; static uint32_t live_mark;
+    uint32_t mark = tab == TAB_SA ? (uint32_t)now : sweep_pos;
+    if ((tab == TAB_VNA || tab == TAB_SA) && !sweep_hold && mark != live_mark && now - last_live > 600) { need_plot = 1; last_live = now; live_mark = mark; }
     if (now - last_top > 10000) { need_top = 1; last_top = now; }    /* battery */
     ui_redraw();
   }

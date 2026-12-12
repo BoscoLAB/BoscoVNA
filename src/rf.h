@@ -16,3 +16,5 @@ int  rf_init(void);
 void rf_set_freq(uint32_t hz);
 void rf_select(int port2);               /* 0: PORT 1 reflection (S11), 1: PORT 2 transmission (S21) */
 int  rf_measure(rf_result_t *r, uint32_t n);   /* n samples (rounded up to whole blocks); 0 = no data */
+void  rf_sa_mode(int on);                 /* test signal off, PORT 2 as the receiver input */
+float rf_sa_level(uint32_t n);           /* IF level, Hann window over n pairs, full scale = 1 */

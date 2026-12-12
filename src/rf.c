@@ -237,3 +237,43 @@ int rf_measure(rf_result_t *r, uint32_t n) {
   r->s.im = (dut.im * ref.re - dut.re * ref.im) / d;
   return 1;
 }
+
+/* ---- spectrum analyzer: no test signal, the local oscillator scans, PORT 2 is the input ---- */
+void rf_sa_mode(int on) {
+  si5351f_outputs(on ? 0xFA : 0xF8);
+  rf_select(on ? 1 : 0);
+}
+/* level of the 6 kHz IF at the right channel, Hann window over n pairs (n <= 1024); full scale = 1 */
+#define WMAX 1024
+static int16_t win[WMAX];
+static uint32_t win_n;
+float rf_sa_level(uint32_t n) {
+  if (n > WMAX) n = WMAX;
+  if (n < 16) n = 16;
+  if (n != win_n) {
+    for (uint32_t k = 0; k < n; k++) win[k] = (int16_t)lrintf(32767.0f * 0.5f * (1 - cosf(6.2831853f * (k + 0.5f) / n)));
+    win_n = n;
+  }
+  adc_dead = 0;
+  skip_pairs(settle);
+  settle = 0;
+  int64_t ds = 0, dc = 0, wsum = 0;
+  uint32_t k = 0, t0 = now_ms(), ph = 0;
+  while (k < n) {
+    uint32_t a = avail();
+    if (!a) { if (now_ms() - t0 > 50) { adc_dead = 1; break; } continue; }
+    t0 = now_ms();
+    if (a > n - k) a = n - k;
+    while (a--) {
+      int32_t r = ((int32_t)ring[2 * rd + 1] * win[k]) >> 15;
+      ds += r * sn[ph]; dc += r * cs[ph];
+      wsum += win[k];
+      if (++ph == BLK) ph = 0;
+      rd = (rd + 1) & (RING - 1);
+      k++;
+    }
+  }
+  if (adc_dead || !wsum) return 0;
+  float m = sqrtf((float)ds * (float)ds + (float)dc * (float)dc);
+  return m * 2.0f / ((float)wsum * 32768.0f);   /* sum of win/32767 times 32767 of the table */
+}

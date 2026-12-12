@@ -180,9 +180,9 @@ static uint32_t settle;                          /* pairs to throw away after a 
 
 int rf_init(void) {
   for (int i = 0; i < BLK; i++) {
-    double ph = 2.0 * 3.14159265358979 * 16.0 * i / BLK;
-    sn[i] = (int16_t)lrint(32767.0 * sin(ph));
-    cs[i] = (int16_t)lrint(32767.0 * cos(ph));
+    float ph = 6.2831853f * 16.0f * i / BLK;
+    sn[i] = (int16_t)lrintf(32767.0f * sinf(ph));
+    cs[i] = (int16_t)lrintf(32767.0f * cosf(ph));
   }
   i2c_init();
   delay_ms(5);

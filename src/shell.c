@@ -28,9 +28,9 @@ static void outf(float v) {                 /* like %f with 9 decimals, enough f
 }
 static void outu(uint32_t v) { char b[12], *p = b + 11; *p = 0; do { *--p = (char)('0' + v % 10); v /= 10; } while (v); out(p); }
 
-/* small number parser (no C library): 145000000, 14.2M, 7100k, 1.4e8, 0b110, 0x6 */
-static double parse_num(const char *s, const char **end) {
-  double v = 0, sc = 1; int neg = 0;
+/* numbers: 145000000, 14.2M, 7100k, 1.4e8, 0b110, 0x6 */
+static int atoi(const char *s) {
+  int v = 0, neg = 0;
   if (*s == '-') { neg = 1; s++; }
   if (s[0] == '0' && (s[1] == 'b' || s[1] == 'x')) {
     int base = s[1] == 'b' ? 2 : 16; s += 2;
@@ -39,29 +39,16 @@ static double parse_num(const char *s, const char **end) {
       if (d >= base) break;
       v = v * base + d;
     }
-  } else {
-    while (*s >= '0' && *s <= '9') v = v * 10 + (*s++ - '0');
-    if (*s == '.') { s++; while (*s >= '0' && *s <= '9') { sc /= 10; v += (*s++ - '0') * sc; } }
-    if (*s == 'e' || *s == 'E') {
-      s++; int en = 0, ex = 0;
-      if (*s == '-') { en = 1; s++; } else if (*s == '+') s++;
-      while (*s >= '0' && *s <= '9') ex = ex * 10 + (*s++ - '0');
-      while (ex--) v = en ? v / 10 : v * 10;
-    }
-  }
-  if (end) *end = s;
+  } else while (*s >= '0' && *s <= '9') v = v * 10 + (*s++ - '0');
   return neg ? -v : v;
 }
-static int atoi(const char *s) { return (int)parse_num(s, 0); }
-static uint32_t parse_freq(const char *s) {            /* 14e6, 14.2M, 7100k, 145000000 */
+static uint32_t parse_freq(const char *s) {
   const char *e;
-  double v = parse_num(s, &e);
-  if (*e == 'k' || *e == 'K') v *= 1e3;
-  else if (*e == 'M') v *= 1e6;
-  else if (*e == 'G' || *e == 'g') v *= 1e9;
-  if (v < 0) v = 0;
-  if (v > 4.2e9) v = 4.2e9;
-  return (uint32_t)(v + 0.5);
+  uint32_t v = parse_dec(s, 0, &e);
+  if (*e == 'k' || *e == 'K') v = parse_dec(s, 3, 0);
+  else if (*e == 'M') v = parse_dec(s, 6, 0);
+  else if (*e == 'G' || *e == 'g') v = parse_dec(s, 9, 0);
+  return v;
 }
 
 static int args(char *s, char **av, int max) {

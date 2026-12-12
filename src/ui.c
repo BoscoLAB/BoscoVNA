@@ -273,12 +273,14 @@ int ui_poll(event_t *e) {
 }
 
 /* ---------------- keypad ---------------- */
-typedef struct { const char *title; char entry[16]; int n; } kp_t;
+typedef struct { const char *title; char entry[16]; int n; const char *const *units; } kp_t;
 #define KP_X 150
 #define KP_Y 60
 #define KP_W 500
 #define KP_H 380
-static const char *kp_keys[] = {"7", "8", "9", "GHz", "4", "5", "6", "MHz", "1", "2", "3", "kHz", "0", ".", CH_LEFT, "Hz"};
+static const char *kp_keys[] = {"7", "8", "9", 0, "4", "5", "6", 0, "1", "2", "3", 0, "0", ".", CH_LEFT, 0};
+static const char *const fq_units[4] = {"GHz", "MHz", "kHz", "Hz"};
+static const int8_t fq_pw[4] = {9, 6, 3, 0};
 static void kp_draw(void *ctx) {
   kp_t *k = ctx;
   gfx_round(KP_X, KP_Y, KP_W, KP_H, 12, T->panel);
@@ -292,11 +294,12 @@ static void kp_draw(void *ctx) {
     int x = KP_X + 16 + c * 118, y = KP_Y + 116 + r * 64;
     int unit = c == 3;
     gfx_round(x, y, 110, 56, 8, unit ? T->accent_dark : T->panel2);
-    gfx_text(x + 55, y + 16, &f_head, unit ? T->text : T->text, AL_CENTER, kp_keys[i]);
+    gfx_text(x + 55, y + 16, &f_head, T->text, AL_CENTER, unit ? k->units[r] : kp_keys[i]);
   }
 }
-int keypad_freq(const char *title, uint32_t *hz) {
-  kp_t k; memset(&k, 0, sizeof k); k.title = title;
+/* a number with one of four units; the value is the text times 10^pw[unit] */
+int keypad_value(const char *title, const char *const units[4], const int8_t pw[4], uint32_t *out) {
+  kp_t k; memset(&k, 0, sizeof k); k.title = title; k.units = units;
   gfx_render(KP_X, KP_Y, KP_W, KP_H, kp_draw, &k);
   event_t e;
   for (;;) {
@@ -313,9 +316,8 @@ int keypad_freq(const char *title, uint32_t *hz) {
     if (c < 0 || c > 3 || r < 0 || r > 3) continue;
     int i = r * 4 + c;
     if (c == 3) {                                                 /* unit: done */
-      static const int8_t pw[4] = {9, 6, 3, 0};
-      if (!k.n) break;
-      *hz = parse_dec(k.entry, pw[r], 0);
+      if (!k.n || !units[r][0]) { if (!k.n) break; continue; }
+      *out = parse_dec(k.entry, pw[r], 0);
       need_full = 1;
       return 1;
     }
@@ -330,6 +332,8 @@ int keypad_freq(const char *title, uint32_t *hz) {
   return 0;
 }
 
+int keypad_freq(const char *title, uint32_t *hz) { return keypad_value(title, fq_units, fq_pw, hz); }
+
 /* ---------------- tabs and redraw ---------------- */
 void ui_set_tab(int t) {
   if (t == tab) return;
@@ -337,6 +341,7 @@ void ui_set_tab(int t) {
   if (tab == TAB_CABLE) scr_cable_leave();
   if (tab == TAB_SA) scr_sa_leave();
   tab = (uint8_t)t;
+  if (t < TAB_CAL) cfg.lang = (uint8_t)((cfg.lang & 0x0F) | (t << 4));   /* start here next time (after SAVE) */
   switch (tab) {
     case TAB_VNA: scr_vna_enter(); break;
     case TAB_ANT: scr_ant_enter(); break;
@@ -357,6 +362,21 @@ static void main_area(void *ctx) {
     case TAB_CAL: scr_cal_draw(ctx); break;
     default: scr_setup_draw(ctx); break;
   }
+}
+
+/* the whole screen in one pass, for the USB screenshot */
+static void compose(void *ctx) {
+  gfx_sub(0, 0, LCD_W, TOP_H, ui_top, ctx);
+  gfx_sub(SIDE_X, TOP_H, SIDE_W, 480 - TOP_H, side_draw, ctx);
+  if (tab == TAB_VNA) { gfx_sub(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, main_area, ctx); gfx_sub(0, BOT_Y, SIDE_X, BOT_H, scr_vna_bottom, ctx); }
+  else if (tab == TAB_SA) { gfx_sub(0, TOP_H, SIDE_X, BOT_Y - TOP_H, main_area, ctx); gfx_sub(0, BOT_Y, SIDE_X, BOT_H, scr_sa_bottom, ctx); }
+  else gfx_sub(0, TOP_H, SIDE_X, 480 - TOP_H, main_area, ctx);
+}
+void ui_capture(void (*sink)(const color_t *px, int w, int h)) {
+  if (tab == TAB_VNA) scr_vna_prepare();
+  gfx_sink = sink;
+  gfx_render(0, 0, LCD_W, LCD_H, compose, 0);
+  gfx_sink = 0;
 }
 
 void ui_redraw(void) {

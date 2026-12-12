@@ -27,9 +27,20 @@ void gfx_render(int x, int y, int w, int h, draw_fn fn, void *ctx) {
     sx = x; sy = yy; sw = w;
     cx0 = x; cy0 = yy; cx1 = x + w; cy1 = yy + hh;
     fn(ctx);
-    lcd_window(x, yy, w, hh);
-    lcd_push(strip, (uint32_t)(w * hh));
+    if (gfx_sink) gfx_sink(strip, w, hh);
+    else { lcd_window(x, yy, w, hh); lcd_push(strip, (uint32_t)(w * hh)); }
   }
+}
+void (*gfx_sink)(const color_t *px, int w, int h);
+/* inside a render pass: draw fn only within (x, y, w, h) */
+void gfx_sub(int x, int y, int w, int h, draw_fn fn, void *ctx) {
+  int a0 = cx0, b0 = cy0, a1 = cx1, b1 = cy1;
+  if (x > cx0) cx0 = x;
+  if (y > cy0) cy0 = y;
+  if (x + w < cx1) cx1 = x + w;
+  if (y + h < cy1) cy1 = y + h;
+  if (cx0 < cx1 && cy0 < cy1) fn(ctx);
+  cx0 = a0; cy0 = b0; cx1 = a1; cy1 = b1;
 }
 
 static inline color_t *px(int x, int y) { return &strip[(y - sy) * sw + (x - sx)]; }

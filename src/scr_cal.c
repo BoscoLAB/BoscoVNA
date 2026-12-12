@@ -90,6 +90,7 @@ static void measure(int k) {
   int ok = cal_measure(k, progress);
   busy_step = -1;
   if (!ok) ui_status("No signal, check the hardware");
+  else { const char *w = cal_check(k); if (w) ui_status(w); }
   need_plot = need_top = 1;
 }
 
@@ -199,6 +200,10 @@ int cal_wizard(int s11_only) {
       if (e.x >= WZ_X + 210 && e.x < WZ_X + 380) break;
     }
     if (!cal_measure(w.step, wz_progress)) { cal_off(); ui_status("No signal, check the hardware"); need_full = 1; return 0; }
+    const char *warn = cal_check(w.step);
+    static int8_t retried = -1;
+    if (warn && retried != w.k) { retried = (int8_t)w.k; ui_status(warn); ui_redraw(); w.k--; continue; }  /* once more; a second time it is accepted */
+    retried = -1;
   }
   cal_finish();
   cfg.cal_slot = 0;

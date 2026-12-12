@@ -44,5 +44,7 @@ int  gfx_text(int x, int y, const font_t *f, color_t c, int align, const char *s
 int  gfx_text_width(const font_t *f, const char *s);
 extern const char *(*gfx_translate)(const char *s);   /* language hook: English text in, shown text out */
 void gfx_mask(int x, int y, const mask_t *m, color_t c);   /* image mask in one colour */
+extern void (*gfx_sink)(const color_t *px, int w, int h);   /* set: rendered strips go here, not to the LCD */
+void gfx_sub(int x, int y, int w, int h, draw_fn fn, void *ctx);
 int  gfx_clip_y0(void);
 int  gfx_clip_y1(void);

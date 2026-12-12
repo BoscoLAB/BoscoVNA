@@ -91,4 +91,7 @@ float c_abs(cf_t z);
 float to_db(cf_t z);
 float to_phase(cf_t z);
 float to_swr(cf_t z);
+cf_t to_ref(cf_t g);              /* re-referenced to 75 ohm when chosen */
+cf_t vna_correct11(uint32_t f, cf_t raw);
+const char *cal_check(int step);  /* after measuring a standard: a warning or 0 */
 cf_t  to_z(cf_t g);               /* impedance in ohms from reflection */

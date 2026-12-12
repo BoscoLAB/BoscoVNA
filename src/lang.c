@@ -22,7 +22,7 @@ static const tr_t de[] = {
   {"MARKER", "MARKER"}, {"STIMULUS", "FREQUENZ"}, {"TRACE 1", "KURVE 1"}, {"TRACE 2", "KURVE 2"},
   {"TRACE 3", "KURVE 3"}, {"TRACE 4", "KURVE 4"}, {"Phase", "Phase"}, {"All traces off", "Alle Kurven aus"},
   {"AUTO SCALE", "AUTOSKALA"}, {"SCALE +", "SKALA +"}, {"SCALE -", "SKALA -"}, {"REF UP", "REF HOCH"},
-  {"REF DOWN", "REF RUNTER"}, {"DEFAULT", "STANDARD"}, {"MARKER 1", "MARKER 1"},
+  {"REF DOWN", "REF RUNTER"}, {"DEFAULT", "STANDARD"}, {"SMOOTH", "GLÄTTEN"}, {"AVERAGE", "MITTELN"}, {"3 points", "3 Punkte"}, {"5 points", "5 Punkte"}, {"9 points", "9 Punkte"}, {"2 sweeps", "2 Sweeps"}, {"4 sweeps", "4 Sweeps"}, {"8 sweeps", "8 Sweeps"}, {"MARKER 1", "MARKER 1"},
   {"DELTA", "DELTA"}, {"to M1, on", "zu M1, an"}, {"SEARCH MIN", "SUCHE MIN"}, {"SEARCH MAX", "SUCHE MAX"},
   {"TO CENTER", "ZUR MITTE"}, {"ZOOM AT MARKER", "ZOOM AM MARKER"}, {"span / 4", "Spanne / 4"},
   {"START", "START"}, {"STOP", "STOPP"}, {"CENTER", "MITTE"}, {"SPAN", "SPANNE"}, {"POINTS", "PUNKTE"},

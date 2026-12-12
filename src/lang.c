@@ -9,6 +9,29 @@
 
 typedef struct { const char *en, *de; } tr_t;
 static const tr_t de[] = {
+  /* 0.4: antenna views, cable extras, checks */
+  {"lowest SWR", "niedrigstes SWR"}, {"band centre", "Bandmitte"}, {"HF 160 to 10 m", "KW 160 bis 10 m"},
+  {"VHF/UHF 6 m to 23 cm", "UKW 6 m bis 23 cm"}, {"CB, PMR, LoRa, ...", "CB, PMR, LoRa, ..."},
+  {"Result saved", "Ergebnis gespeichert"}, {"Nothing connected?", "Nichts angeschlossen?"},
+  {"Flat: dummy load or lossy cable?", "Flach: Dummy-Load oder verlustreiches Kabel?"},
+  {"SWR at the band edges", "SWR an den Bandkanten"}, {"  (edge of the sweep)", "  (Rand des Sweeps)"},
+  {"  shorten ", "  kürzen "}, {"  lengthen ", "  verlängern "}, {"  on target", "  passt"},
+  {"compared with saved #", "Vergleich mit gespeichert #"}, {"TUNE: one frequency, live", "ABSTIMMEN: eine Frequenz, live"},
+  {"step ", "Schritt "}, {"best ", "bester "}, {"Series L or C", "Serien-L oder -C"}, {"at ", "bei "},
+  {"tune", "Abstimmen"}, {"multi-band", "Mehrband"}, {"analyse", "Analyse"}, {"Measure first", "Erst messen"},
+  {"Deleted", "Gelöscht"}, {"RESULTS", "ERGEBNISSE"}, {"COMPARE", "VERGLEICHEN"}, {"DELETE BAND", "BAND LÖSCHEN"},
+  {"TARGET", "ZIEL"}, {"FREQUENCY", "FREQUENZ"}, {"STEP", "SCHRITT"}, {"BEST RESET", "BESTWERT NEU"},
+  {"GROUP", "GRUPPE"}, {"MULTI-BAND", "MEHRBAND"}, {"BAND \x83", "BAND \x83"}, {"Airband", "Flugfunk"}, {"Marine", "Seefunk"},
+  {"open", "offen"}, {"short", "Kurzschluss"}, {"far end OPEN\x82", "Ende OFFEN\x82"}, {"far end SHORT\x82", "Ende KURZ\x82"},
+  {"Coax test", "Koax-Test"}, {"Loss of the cable (far end open or shorted)", "Kabeldämpfung (Ende offen oder kurzgeschlossen)"},
+  {"No band in this range", "Kein Band in diesem Bereich"}, {"loss", "Dämpfung"}, {"start: far end open", "Start: Ende offen"},
+  {"again", "nochmal"}, {"Far end OPEN, wait one sweep", "Ende OFFEN lassen, einen Sweep warten"},
+  {"Now short the far end", "Jetzt das Ende kurzschließen"}, {"Coax test failed, check the cable", "Koax-Test fehlgeschlagen, Kabel prüfen"},
+  {"Z0 TEST", "Z0-TEST"}, {"FROM REAL LENGTH", "AUS ECHTER LÄNGE"}, {"REAL LENGTH", "ECHTE LÄNGE"},
+  {"Length does not fit the measurement", "Länge passt nicht zur Messung"}, {"VF set from the real length", "VF aus der echten Länge gesetzt"},
+  {"OPEN and SHORT read alike: check the parts", "OPEN und SHORT messen gleich: Teile prüfen"},
+  {"The LOAD does not read like 50 ohm: check it", "LOAD misst nicht wie 50 Ohm: bitte prüfen"},
+  {"REFERENCE", "BEZUG"},
   /* tabs and common */
   {"ANTENNA", "ANTENNE"}, {"CABLE", "KABEL"}, {"SPECTRUM", "SPEKTRUM"}, {"CAL", "KAL"},
   {"NO CAL", "KEINE KAL"}, {"HOLD", "HALT"}, {"CAL ?", "KAL ?"}, {"CAL ~", "KAL ~"},
@@ -116,7 +139,7 @@ static const tr_t de[] = {
 };
 
 const char *lang(const char *s) {
-  if (cfg.lang != 1 || !s || !*s) return s;
+  if (!(cfg.lang & 1) || !s || !*s) return s;
   for (unsigned i = 0; i < sizeof de / sizeof de[0]; i++)
     if (de[i].en[0] == s[0] && !strcmp(de[i].en, s)) return de[i].de;
   return s;

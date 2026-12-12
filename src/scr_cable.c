@@ -13,6 +13,7 @@
  */
 #include <string.h>
 #include <math.h>
+#include <stdlib.h>
 #include "ui.h"
 #include "hw.h"
 
@@ -102,6 +103,35 @@ static float gy(float v) {
 }
 static float gx(int m) { return GX + (float)GW * m / (M - 1); }
 
+/* coax test: Z0 from the far end open and shorted */
+static uint8_t z0_state;            /* 0 off, 1 waiting for OPEN, 2 waiting for SHORT, 3 result */
+static float z0_val;
+static cf_t *const zopen = (cf_t *)(void *)(scratch + 600);   /* 401 values */
+
+/* cable loss on the amateur bands, from the reflection of the open or shorted far end */
+static const struct { const char *n; uint32_t f; } lb[] = {
+  {"160 m", 1850000}, {"80 m", 3650000}, {"40 m", 7100000}, {"20 m", 14175000}, {"15 m", 21200000},
+  {"10 m", 28850000}, {"6 m", 51000000}, {"2 m", 145000000}, {"70 cm", 435000000}, {"23 cm", 1270000000},
+};
+static void draw_loss(void) {
+  char b[32], *p;
+  gfx_text(28, 164, &f_small, T->muted, AL_LEFT, "Loss of the cable (far end open or shorted)");
+  float len = dist(peak);
+  int row = 0;
+  for (unsigned k = 0; k < sizeof lb / sizeof lb[0]; k++) {
+    if (lb[k].f < cfg.start || lb[k].f > cfg.stop) continue;
+    int i = (int)((float)(lb[k].f - cfg.start) * (cfg.points - 1) / (float)(cfg.stop - cfg.start) + 0.5f);
+    float loss = -to_db(s11[i]) / 2;                           /* there and back: half of it */
+    int x = 28 + (row / 5) * 300, y = 192 + (row % 5) * 52;
+    gfx_text(x, y, &f_bold, T->text, AL_LEFT, lb[k].n);
+    p = fmt_float(b, loss, 2); strapp(p, " dB");
+    gfx_text(x + 90, y, &f_bold, T->accent_hi, AL_LEFT, b);
+    if (len > 1) { p = fmt_float(b, loss * 100 / len, 1); strapp(p, " dB/100 m"); gfx_text(x + 90, y + 22, &f_small, T->muted, AL_LEFT, b); }
+    row++;
+  }
+  if (!row) gfx_text(316, 300, &f_body, T->muted, AL_CENTER, "No band in this range");
+}
+
 static void card(int x, const char *k, const char *v, color_t c) {
   ui_card(x, 52, 196, 96, T->panel);
   gfx_text(x + 14, 62, &f_small, T->muted, AL_LEFT, k);
@@ -114,7 +144,8 @@ void scr_cable_draw(void *ctx) {
   char b[40], *p;
   int i = cursor >= 0 ? cursor : peak;
   if (have) {
-    p = fmt_float(b, dist(peak), dist(peak) < 10 ? 2 : 1); strapp(p, " m");
+    p = fmt_float(b, dist(peak), dist(peak) < 10 ? 2 : 1); p = strapp(p, " m  ");
+    strapp(p, lang(imp[peak] > 0.15f ? "open" : imp[peak] < -0.15f ? "short" : ""));
     card(12, "Largest reflection at", b, T->accent_hi);
     p = fmt_float(b, dist(i), dist(i) < 10 ? 2 : 1); p = strapp(p, " m   ");
     if (cfg.tdr_view) { fmt_float(p, imp[i], 2); }
@@ -124,12 +155,19 @@ void scr_cable_draw(void *ctx) {
     card(12, "Largest reflection at", CH_ELLIPSIS, T->muted);
     card(216, "Cursor", CH_ELLIPSIS, T->muted);
   }
-  const cable_t *cb = &cables[cfg.cable_type < NCABLES ? cfg.cable_type : 0];
-  p = strapp(b, cb->vf > 0 ? cb->name : "VF"); p = strapp(p, "  "); fmt_float(p, cfg.vf, 2);
-  card(420, "Cable, velocity factor", b, T->text);
+  if (z0_state) {                                       /* coax test running or done */
+    if (z0_state == 3) { p = strapp(b, "Z0 "); p = fmt_float(p, z0_val, 1); strapp(p, " " CH_OHM); }
+    else strapp(b, lang(z0_state == 1 ? "far end OPEN" CH_ELLIPSIS : "far end SHORT" CH_ELLIPSIS));
+    card(420, "Coax test", b, z0_state == 3 ? T->accent_hi : T->warn);
+  } else {
+    const cable_t *cb = &cables[cfg.cable_type < NCABLES ? cfg.cable_type : 0];
+    p = strapp(b, cb->vf > 0 ? cb->name : "VF"); p = strapp(p, "  "); fmt_float(p, cfg.vf, 2);
+    card(420, "Cable, velocity factor", b, T->text);
+  }
 
   /* chart */
   ui_card(12, 156, 608, 318, T->panel);
+  if (cfg.tdr_view == 2) { draw_loss(); return; }
   for (int k = 0; k <= 10; k++) gfx_vdash(GX + GW * k / 10, GY, GH, 2, 3, T->grid2);
   if (cfg.tdr_view) {
     static const float lv[] = {1, 0.5f, 0, -0.5f, -1};
@@ -173,7 +211,7 @@ static const char *v_type(void) {
   return vb[0];
 }
 static const char *v_len(void) { char *p = strapp(vb[1], lang("0 to ")); p = fmt_int(p, (int32_t)length_m()); strapp(p, " m"); return vb[1]; }
-static const char *v_view(void) { return cfg.tdr_view ? "reflection" : "impedance"; }
+static const char *v_view(void) { return cfg.tdr_view == 2 ? "loss" : cfg.tdr_view ? "reflection" : "impedance"; }
 static const char *v_vf(void) { fmt_float(vb[2], cfg.vf, 2); return vb[2]; }
 static const char *v_hold(void) { return sweep_hold ? "on hold" : "running"; }
 static const char *v_cal(void) {
@@ -196,12 +234,33 @@ static void vf_step(float d) {
 static void a_vfup(int i) { (void)i; vf_step(0.01f); }
 static void a_vfdn(int i) { (void)i; vf_step(-0.01f); }
 static void a_len(int i) { (void)i; cfg.cable_len = (uint8_t)((cfg.cable_len + 1) % NLENGTHS); set_grid(); cursor = -1; need_plot = need_side = 1; }
-static void a_view(int i) { (void)i; cfg.tdr_view = !cfg.tdr_view; need_plot = need_side = 1; }
+static void a_view(int i) { (void)i; cfg.tdr_view = (uint8_t)((cfg.tdr_view + 1) % 3); need_plot = need_side = 1; }
+static const char *v_z0(void) { return z0_state == 0 ? "start: far end open" : z0_state == 3 ? "again" : "running"; }
+static void a_z0(int i) { (void)i; z0_state = 1; ui_status("Far end OPEN, wait one sweep"); need_plot = need_side = 1; }
+static const menu_t m_vf;
+static void a_vfmenu(int i) { (void)i; menu_push(&m_vf); }
+static void a_reallen(int i) {
+  (void)i;
+  static const char *const u[4] = {"km", "m", "cm", "mm"};
+  static const int8_t pw[4] = {6, 3, 1, 0};
+  uint32_t mm;
+  if (!have) { ui_status("Measure first"); return; }
+  if (!keypad_value("REAL LENGTH", u, pw, &mm) || mm < 100) return;
+  float d = dist(peak);                                       /* measured with the present VF */
+  if (d < 0.1f) return;
+  float vf = cfg.vf * (mm / 1000.0f) / d;
+  if (vf < 0.4f || vf > 1.0f) { ui_status("Length does not fit the measurement"); return; }
+  cfg.vf = vf; cfg.cable_type = NCABLES - 1;
+  set_grid(); ui_status("VF set from the real length");
+  need_full = 1;
+}
+static const menu_t m_vf = {"VF", 3, {
+  {"VF +", v_vf, a_vfup, 0}, {"VF -", v_vf, a_vfdn, 0}, {"FROM REAL LENGTH", 0, a_reallen, 0}}};
 static void a_cal(int i) { (void)i; if (cal_wizard(1)) ui_status("Calibrated for this range"); have = 0; need_full = 1; }
 static void a_hold(int i) { (void)i; sweep_hold = !sweep_hold; need_top = need_side = 1; }
 static const menu_t m_cable = {"CABLE", 7, {
-  {"CABLE TYPE", v_type, a_type, 0}, {"VF +", v_vf, a_vfup, 0}, {"VF -", v_vf, a_vfdn, 0},
-  {"LENGTH", v_len, a_len, 0}, {"VIEW", v_view, a_view, 0}, {"CALIBRATE", v_cal, a_cal, 0},
+  {"CABLE TYPE", v_type, a_type, 0}, {"VF", v_vf, a_vfmenu, 0}, {"LENGTH", v_len, a_len, 0},
+  {"VIEW", v_view, a_view, 0}, {"Z0 TEST", v_z0, a_z0, 0}, {"CALIBRATE", v_cal, a_cal, 0},
   {"RUN / HOLD", v_hold, a_hold, 0}}};
 
 void scr_cable_enter(void) {
@@ -215,14 +274,32 @@ void scr_cable_leave(void) {
   vna_set_range(sv_start, sv_stop);
   vna_set_points(sv_points);
 }
-void scr_cable_sweep_done(void) { compute(); }
+static int cmp_f(const void *a, const void *b) { float d = *(const float *)a - *(const float *)b; return d < 0 ? -1 : d > 0; }
+void scr_cable_sweep_done(void) {
+  compute();
+  if (z0_state == 1) { memcpy(zopen, s11, sizeof(cf_t) * (size_t)cfg.points); z0_state = 2; ui_status("Now short the far end"); }
+  else if (z0_state == 2) {
+    /* Z0 = sqrt(Z open x Z short) at every point; the median of the usable ones */
+    float *v = (float *)(void *)(scratch + 1500);            /* up to 401 values */
+    int n = 0;
+    for (int i = 0; i < cfg.points; i++) {
+      cf_t zo = to_z(zopen[i]), zs = to_z(s11[i]);
+      float ao = c_abs(zo), as = c_abs(zs);
+      if (ao < 2 || as < 2 || ao > 5000 || as > 5000) continue;
+      v[n++] = sqrtf(ao * as);                              /* |sqrt(zo zs)| */
+    }
+    if (n < 5) { ui_status("Coax test failed, check the cable"); z0_state = 0; return; }
+    qsort(v, (size_t)n, sizeof(float), cmp_f);
+    z0_val = v[n / 2]; z0_state = 3;
+  }
+}
 
 void scr_cable_event(const event_t *e) {
   switch (e->type) {
     case EV_KEY_UP:   if (cursor < 0) cursor = peak; if (cursor + 1 < M) cursor++; need_plot = 1; break;
     case EV_KEY_DOWN: if (cursor < 0) cursor = peak; if (cursor > 0) cursor--; need_plot = 1; break;
     case EV_KEY_PUSH: a_hold(0); break;
-    case EV_KEY_PUSH_LONG: cursor = -1; need_plot = 1; break;
+    case EV_KEY_PUSH_LONG: if (menu_cur() == &m_vf) menu_back(0); else { cursor = -1; need_plot = 1; } break;
     case EV_TOUCH_DOWN:
     case EV_TOUCH_MOVE:
       if (e->type == EV_TOUCH_DOWN && side_touch(e->x, e->y)) return;

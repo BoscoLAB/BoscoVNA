@@ -101,6 +101,17 @@ static void cmd_touchstone(int two) {
   }
 }
 
+/* capture: the screen as 800 x 480 RGB565, high byte first, like the NanoVNA */
+static void cap_sink(const color_t *px, int w, int h) {
+  uint8_t b[128];
+  int n = 0;
+  for (int i = 0; i < w * h; i++) {
+    b[n++] = (uint8_t)(px[i] >> 8); b[n++] = (uint8_t)px[i];
+    if (n == sizeof b) { usb_write((const char *)b, n); n = 0; }
+  }
+  if (n) usb_write((const char *)b, n);
+}
+
 static void run(char *s) {
   char *av[6];
   int ac = args(s, av, 6);
@@ -110,7 +121,7 @@ static void run(char *s) {
     out("Board: NanoVNA-F\r\nBoscoVNA " BOSCOVNA_VERSION " by DA6BOC (BoscoLab), BoscoFab\r\n");
     out("Hardware: NanoVNA-F HW3.1, STM32F205, 800x480\r\nFirmware: own, GPL v3 or later\r\nContact: da6boc@darc.de\r\n");
   } else if (!strcmp(c, "version")) out(BOSCOVNA_VERSION "\r\n");
-  else if (!strcmp(c, "help")) out("Commands: info version help sweep frequencies data scan pause resume touchstone cal\r\n");
+  else if (!strcmp(c, "help")) out("Commands: info version help sweep frequencies data scan pause resume touchstone capture cal\r\n");
   else if (!strcmp(c, "pause")) { sweep_hold = 1; need_top = 1; }
   else if (!strcmp(c, "resume")) { sweep_hold = 0; need_top = 1; }
   else if (!strcmp(c, "sweep")) {
@@ -127,6 +138,7 @@ static void run(char *s) {
     const cf_t *d = ch == 1 ? s21 : s11;
     for (int i = 0; i < cfg.points; i++) { outf(d[i].re); out(" "); outf(d[i].im); out("\r\n"); }
   } else if (!strcmp(c, "scan")) cmd_scan(ac, av);
+  else if (!strcmp(c, "capture")) ui_capture(cap_sink);
   else if (!strcmp(c, "touchstone")) cmd_touchstone(ac > 1 && av[1][0] == '2');
   else if (!strcmp(c, "cal")) {
     int st = vna_cal_state();

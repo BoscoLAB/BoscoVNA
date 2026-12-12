@@ -173,11 +173,13 @@ static void a_reset(int i) {
   } else reset_armed = now_ms();
 }
 static const char *v_savev(void) { return "settings to flash"; }
-static const char *v_lang(void) { return cfg.lang ? "Deutsch" : "English"; }
-static void a_lang(int i) { (void)i; cfg.lang = !cfg.lang; need_full = 1; }
-static const menu_t m_setup = {"SETUP", 7, {
+static const char *v_lang(void) { return (cfg.lang & 1) ? "Deutsch" : "English"; }
+static void a_lang(int i) { (void)i; cfg.lang ^= 1; need_full = 1; }
+static const char *v_ref(void) { return (cfg.lang & 2) ? "75 " CH_OHM : "50 " CH_OHM; }
+static void a_ref(int i) { (void)i; cfg.lang ^= 2; need_full = 1; }
+static const menu_t m_setup = {"SETUP", 8, {
   {"TOUCH CAL", 0, a_touch, 0}, {"SCREEN", v_flip, a_flip, 0}, {"SPEED", v_speed, a_speed, 0},
-  {"SAVE", v_savev, a_save, 1}, {"RESET", v_reset, a_reset, 0}, {"PAGE", v_page, a_page, 0}, {"LANGUAGE", v_lang, a_lang, 0}}};
+  {"SAVE", v_savev, a_save, 1}, {"RESET", v_reset, a_reset, 0}, {"PAGE", v_page, a_page, 0}, {"LANGUAGE", v_lang, a_lang, 0}, {"REFERENCE", v_ref, a_ref, 0}}};
 
 void scr_setup_enter(void) { page = 0; menu_set(&m_setup); }
 void scr_setup_event(const event_t *e) {

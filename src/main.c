@@ -54,6 +54,7 @@ int main(void) {
   if (cfg.usb_on) usb_init();
   while (now_ms() - t0 < 1800) {}
   scr_vna_enter();
+  { int st = (cfg.lang >> 4) & 7; if (st > 0 && st < TAB_CAL) ui_set_tab(st); }
   need_full = 1;
   if (!(rf_flags & RF_SI5351_FOUND)) ui_status("Si5351 not found");
   else if (!(rf_flags & RF_CODEC_FOUND)) ui_status("Codec not found");
@@ -65,6 +66,8 @@ int main(void) {
     usb_poll();
     if (tab == TAB_SA) {
       if (scr_sa_step()) need_plot = 1;
+    } else if (tab == TAB_ANT) {
+      if (scr_ant_step()) need_plot = 1;
     } else if (vna_step()) {
       if (tab == TAB_ANT) scr_ant_sweep_done();
       else if (tab == TAB_CABLE) scr_cable_sweep_done();

@@ -7,7 +7,7 @@
 #include "gfx.h"
 #include "vna.h"
 
-#define BOSCOVNA_VERSION "0.3.7"
+#define BOSCOVNA_VERSION "0.4"
 
 /* layout, landscape 800 x 480 */
 #define TOP_H    40
@@ -51,6 +51,7 @@ char *fmt_hex(char *b, uint32_t v, int digits);
 char *strapp(char *b, const char *s);
 
 /* keypad for a frequency; returns 1 and the value if confirmed (blocking, still draws) */
+int  keypad_value(const char *title, const char *const units[4], const int8_t pw[4], uint32_t *out);
 int  keypad_freq(const char *title, uint32_t *hz);
 
 /* menus */
@@ -71,6 +72,7 @@ void scr_ant_leave(void);
 void scr_ant_draw(void *ctx);
 void scr_ant_event(const event_t *e);
 void scr_ant_sweep_done(void);
+int  scr_ant_step(void);
 void scr_cable_enter(void);
 void scr_cable_leave(void);
 void scr_cable_draw(void *ctx);
@@ -97,6 +99,7 @@ void ui_top(void *ctx);
 void ui_set_tab(int t);
 int  ui_poll(event_t *e);           /* input, non-blocking */
 void ui_redraw(void);
+void ui_capture(void (*sink)(const color_t *px, int w, int h));   /* screen to a sink, strip by strip */
 void ui_status(const char *s);      /* short message in the bottom bar */
 float battery_v(void);
 const char *lang(const char *s);

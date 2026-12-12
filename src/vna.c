@@ -70,7 +70,13 @@ static uint32_t nsamples(uint32_t n, uint32_t f) { return f > 280000000u ? 2 * n
 float c_abs(cf_t z) { return sqrtf(z.re * z.re + z.im * z.im); }
 float to_db(cf_t z) { float m = z.re * z.re + z.im * z.im; return m < 1e-20f ? -200.0f : 10.0f * log10f(m); }
 float to_phase(cf_t z) { return atan2f(z.im, z.re) * 57.29578f; }
-float to_swr(cf_t z) { float m = c_abs(z); if (m >= 0.999f) return 999.0f; return (1 + m) / (1 - m); }
+/* reflection against the chosen reference (50 or 75 ohm; the measurement itself is 50 ohm) */
+cf_t to_ref(cf_t g) {
+  if (!(cfg.lang & 2)) return g;
+  cf_t z = to_z(g);
+  return cdiv(cx(z.re - 75, z.im), cx(z.re + 75, z.im));
+}
+float to_swr(cf_t z) { float m = c_abs(to_ref(z)); if (m >= 0.999f) return 999.0f; return (1 + m) / (1 - m); }
 cf_t to_z(cf_t g) { cf_t one = cx(1, 0); return cmul(cx(50, 0), cdiv(cadd(one, g), csub(one, g))); }
 
 /* ---- settings ---- */
@@ -217,6 +223,26 @@ int vna_step(void) {
 }
 
 void vna_restart(void) { restart(); }
+cf_t vna_correct11(uint32_t f, cf_t raw) { return corr11(f, raw); }
+
+/* does the part just measured look right?  0 = fine, else a short message key */
+const char *cal_check(int step) {
+  int n = cal.points, cnt = 0;
+  float d = 0, l = 0;
+  for (int i = 0; i < n; i += (n > 20 ? n / 20 : 1)) {
+    cf_t o = cal.er[i], s = cal.es[i], ld = cal.ed[i];
+    float mo = c_abs(o), ms = c_abs(s);
+    if (mo + ms < 1e-6f) continue;
+    d += c_abs(csub(o, s)) / (mo + ms);                 /* open and short: opposite, about 1 */
+    l += c_abs(ld) * 2 / (mo + ms);                     /* load: much smaller than open and short */
+    cnt++;
+  }
+  if (!cnt) return 0;
+  d /= cnt; l /= cnt;
+  if (step == CAL_SHORT && (cal.done & 1) && d < 0.35f) return "OPEN and SHORT read alike: check the parts";
+  if (step == CAL_LOAD && (cal.done & 3) == 3 && l > 0.5f) return "The LOAD does not read like 50 ohm: check it";
+  return 0;
+}
 
 /* how many points of a channel hold data of the present setting */
 int vna_valid_points(int ch) {

@@ -257,6 +257,7 @@ static void smith_chart(void) {
       lx = x; ly = y;
     }
   }
+  gfx_circle(cxp, cyp, R / 3, HEX(0x6B5418));                /* SWR 2 */
   gfx_text((int)(cxp + R), (int)(cyp + 4), &f_small, T->faint, AL_RIGHT, CH_OHM);
   for (int k = 0; k < NTRACES; k++) {
     int t = (cfg.active + 1 + k) % NTRACES;

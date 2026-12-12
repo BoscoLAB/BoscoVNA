@@ -5,19 +5,26 @@ STM32F205VE). Written from scratch by Rudolf Schuba, DA6BOC (BoscoLab). BoscoFab
 BoscoLab, Rudolf Schuba, DA6BOC.
 Not a port: own user interface, own sweep and calibration code, own graphics.
 
-## Features (version 0.2)
+## Features (version 0.3)
 
 * **VNA**: S11 and S21, up to four traces in LogMag, Phase, SWR, Smith, R+jX and |Z|,
-  marker with readout (drag on the chart or use the rocker), search min/max, zoom,
-  start/stop/center/span on a keypad, 51 to 401 points, three speeds.
+  51 to 801 points, live trace during the sweep, four markers with delta readout,
+  search min/max, zoom, start/stop/center/span on a keypad, three speeds.
 * **Antenna analyzer**: band picker 160 m to 23 cm (IARU region 1), large SWR readout,
-  impedance, return loss, 2:1 bandwidth, resonance (X = 0), SWR curve with the band marked,
-  guided OPEN/SHORT/LOAD calibration for the band.
+  impedance, return loss, 2:1 bandwidth, resonance, guided calibration for the band.
+* **Cable analysis (TDR)**: low pass time domain from S11, impedance (step response) or
+  reflection (impulse) over the distance, largest reflection (fault or cable end), cable
+  types with velocity factor (RG58, RG213, RG174, Aircell 7, Ecoflex 10/15, H155, LMR400,
+  ladder line or custom), ranges 10 to 200 m.
+* **Spectrum analyzer (experimental)**: PORT 2 as input, test signal off, RBW 3 kHz to 100 Hz
+  (auto), max hold, peak. Relative levels (dB full scale plus offset), image and Si5351
+  harmonic responses. Keep the input below about 0 dBm.
 * **Calibration**: SOLT style (OPEN, SHORT, LOAD, THRU, ISOLATION), three slots in flash,
   interpolation when the sweep differs from the calibration.
-* **Setup**: touch calibration (4 points), screen turned over, speed, device information, credits.
-* Landscape layout with the ports on the left, dark theme in BoscoFab green, anti-aliased
-  graphics and the Inter typeface.
+* **USB**: virtual serial port (0483:5740 like a NanoVNA) with NanoVNA style commands:
+  `info`, `version`, `sweep`, `frequencies`, `data 0|1`, `scan start stop points mask`,
+  `pause`, `resume`, `touchstone 1|2`, `cal`. Works with NanoVNA-Saver as a generic NanoVNA.
+* **Setup**: German or English, touch calibration, screen turned over, device information.
 
 Range 10 kHz to 1.5 GHz (above 300 MHz on Si5351 harmonics, with less dynamic range).
 
@@ -34,7 +41,7 @@ during a save so that a power cut cannot lose them.
 ## Building
 
     sudo apt install gcc-arm-none-eabi python3-pil
-    make            # build/BoscoVNA-0.2.bin and build/update2.bin
+    make            # build/BoscoVNA-0.3.bin and build/update2.bin
 
 `make fonts` regenerates `src/fonts.c` from the Inter OTF files (fonts-inter package),
 `make images` regenerates `src/images.c` (logo and wordmark) with rsvg-convert and Overpass.

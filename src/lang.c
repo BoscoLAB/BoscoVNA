@@ -77,7 +77,7 @@ static const tr_t de[] = {
   {"AIC3204 found", "AIC3204 gefunden"}, {"AIC3204 missing", "AIC3204 fehlt"},
   {"10 kHz to 1.5 GHz", "10 kHz bis 1,5 GHz"}, {"calibrated", "kalibriert"}, {"Controls", "Bedienung"},
   {"Tap a tab to change the screen.", "Tab antippen wechselt die Ansicht."},
-  {"Drag on a chart to move the marker.", "Im Diagramm ziehen bewegt den Marker."},
+  {"Drag on a chart to move the marker.", "Ziehen im Diagramm: Marker."},
   {"Rocker up and down: marker step.", "Wippe hoch und runter: Marker."},
   {"Rocker press: run or hold.", "Wippe drücken: Lauf oder Halt."},
   {"Rocker press long: menu back.", "Wippe lang drücken: Menü zurück."},

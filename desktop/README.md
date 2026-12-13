@@ -19,10 +19,15 @@ By Rudolf Schuba, DA6BOC (BoscoLab). Contact: da6boc@darc.de
 
 ## Install
 
-    pip install "git+https://github.com/BoscoLAB/BoscoVNA#subdirectory=desktop"
+With pipx (recommended, needed on Debian, Ubuntu and derivatives):
+
+    sudo apt install pipx
+    pipx ensurepath             # then open a new terminal
+    pipx install "git+https://github.com/BoscoLAB/BoscoVNA#subdirectory=desktop"
     boscovna-desktop            # or: boscovna-desktop --demo
 
-or from a copy of the repository: `cd desktop && pip install .`
+Windows or a virtual environment: `pip install "git+https://github.com/BoscoLAB/BoscoVNA#subdirectory=desktop"`.
+From a copy of the repository: `pipx install ./desktop`.
 
 Linux: the user must be in the group `dialout` for the serial port
 (`sudo usermod -aG dialout $USER`, then log out and in again).

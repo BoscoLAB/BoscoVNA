@@ -5,6 +5,10 @@ STM32F205VE). Written from scratch by Rudolf Schuba, DA6BOC (BoscoLab). BoscoFab
 BoscoLab, Rudolf Schuba, DA6BOC. Contact: da6boc@darc.de
 Not a port: own user interface, own sweep and calibration code, own graphics.
 
+**New: [BoscoVNA Desktop](desktop/)**, the PC application for Linux and Windows. Sweeps with
+charts and Smith chart, antenna and cable analysis, the NanoVNA screen live on the PC with
+remote control, archive and export (Touchstone, CSV, PNG). See [below](#boscovna-desktop).
+
 ![Start screen](doc/start.png)
 
 | VNA | Antenna | Tune |
@@ -14,6 +18,29 @@ Not a port: own user interface, own sweep and calibration code, own graphics.
 | ![Multi-band](doc/multiband.png) | ![Cable](doc/cable-tdr.png) | ![Loss](doc/cable-loss.png) |
 
 Screenshots from the emulator used during development.
+
+## BoscoVNA Desktop
+
+![BoscoVNA Desktop](doc/desktop.png)
+
+A PC program in Python for the NanoVNA-F with BoscoVNA (firmware 0.4.1 or newer), connected by USB:
+
+* **Messen**: any range up to 4001 points, S11 and S21 in dB, SWR, phase, Smith chart, one
+  marker for all charts with impedance and equivalent L or C, single or continuous sweep
+* **Antenne**: band list, lowest SWR with stars, impedance, 2:1 bandwidth, band edges,
+  resonance and a shorten or lengthen hint
+* **Kabel**: TDR (impedance or reflection over the length), open or short at the far end,
+  cable loss per band, velocity factor from the real length
+* **Bildschirm**: the display of the NanoVNA on the PC, saved as PNG, remote control by clicking
+* **Archiv**: measurements as Touchstone files, shown as comparison traces; export to .s1p,
+  .s2p, CSV and PNG
+* 50 or 75 ohm reference, demo mode without the device
+
+Install (Linux with pipx, see [desktop/README.md](desktop/README.md) for Windows):
+
+    sudo apt install pipx && pipx ensurepath
+    pipx install "git+https://github.com/BoscoLAB/BoscoVNA#subdirectory=desktop"
+    boscovna-desktop            # or: boscovna-desktop --demo
 
 ## Features (version 0.4)
 

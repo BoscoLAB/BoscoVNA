@@ -43,7 +43,8 @@ Screenshots from the emulator used during development.
   (OPEN and SHORT alike, LOAD not near 50 ohm), longer measurements above 280 MHz.
 * **USB**: virtual serial port (0483:5740 like a NanoVNA) with NanoVNA style commands:
   `info`, `version`, `sweep`, `frequencies`, `data 0|1`, `scan start stop points mask`,
-  `pause`, `resume`, `touchstone 1|2`, `capture` (screenshot, RGB565), `cal`. Works with NanoVNA-Saver as a generic NanoVNA.
+  `pause`, `resume`, `touchstone 1|2`, `capture` (screenshot, RGB565), `touch x y`, `key up|down|push|long`, `cal`.
+* **BoscoVNA Desktop**: a PC application in Python (folder `desktop/`, see its README). Works with NanoVNA-Saver as a generic NanoVNA.
 * **Setup**: German or English, 50 or 75 ohm reference, starts on the last used screen (after SAVE),
   touch calibration, screen turned over, device information.
 * Ideas for the antenna and cable tools come from DipStick by HamRadioDude; the code is written anew.
@@ -63,7 +64,7 @@ during a save so that a power cut cannot lose them.
 ## Building
 
     sudo apt install gcc-arm-none-eabi python3-pil
-    make            # build/BoscoVNA-0.4.bin and build/update2.bin
+    make            # build/BoscoVNA-0.4.1.bin and build/update2.bin
 
 `make fonts` regenerates `src/fonts.c` from the Inter OTF files (fonts-inter package),
 `make images` regenerates `src/images.c` (logo and wordmark) with rsvg-convert and Overpass.

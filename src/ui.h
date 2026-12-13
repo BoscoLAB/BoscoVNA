@@ -7,7 +7,7 @@
 #include "gfx.h"
 #include "vna.h"
 
-#define BOSCOVNA_VERSION "0.4"
+#define BOSCOVNA_VERSION "0.4.1"
 
 /* layout, landscape 800 x 480 */
 #define TOP_H    40
@@ -99,6 +99,7 @@ void ui_top(void *ctx);
 void ui_set_tab(int t);
 int  ui_poll(event_t *e);           /* input, non-blocking */
 void ui_redraw(void);
+void ui_inject(int type, int x, int y);   /* a touch or key from the USB remote control */
 void ui_capture(void (*sink)(const color_t *px, int w, int h));   /* screen to a sink, strip by strip */
 void ui_status(const char *s);      /* short message in the bottom bar */
 float battery_v(void);

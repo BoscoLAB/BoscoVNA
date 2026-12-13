@@ -227,8 +227,16 @@ static uint8_t kprev;
 static uint32_t kt0, krep;
 static uint8_t klong;
 
+/* events from the USB commands "touch" and "key" (remote control from the PC) */
+static event_t rq[4];
+static uint8_t rq_n;
+void ui_inject(int type, int x, int y) {
+  if (rq_n < 4) { rq[rq_n].type = (uint8_t)type; rq[rq_n].x = (int16_t)x; rq[rq_n].y = (int16_t)y; rq_n++; }
+}
+
 int ui_poll(event_t *e) {
   e->type = EV_NONE;
+  if (rq_n) { *e = rq[0]; for (int i = 1; i < rq_n; i++) rq[i - 1] = rq[i]; rq_n--; return 1; }
   if (status_msg[0] && now_ms() >= status_until) { status_msg[0] = 0; need_plot = need_bottom = 1; }
   /* keys */
   int k = buttons();

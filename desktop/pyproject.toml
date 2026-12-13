@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "boscovna-desktop"
+version = "0.1"
+description = "BoscoVNA Desktop: PC application for the NanoVNA-F HW3.1 with BoscoVNA firmware"
+readme = "README.md"
+license = {text = "GPL-3.0-or-later"}
+authors = [{name = "Rudolf Schuba, DA6BOC (BoscoLab)", email = "da6boc@darc.de"}]
+requires-python = ">=3.9"
+dependencies = ["PySide6>=6.5", "pyqtgraph>=0.13", "numpy", "pyserial"]
+
+[project.scripts]
+boscovna-desktop = "boscovna_desktop.app:main"
+
+[tool.setuptools]
+packages = ["boscovna_desktop"]
